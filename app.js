@@ -633,10 +633,16 @@ async function leerPptFotos(file) {
       say(`Preparando fotos ${++k} de ${imgs.length}…`);
       const bytes = await zip.file(o.path).async('uint8array');
       if (bytes.length < 12000) continue; // íconos y logos pequeños
-      try { const { c } = await compress(new Blob([bytes]), 360, 0.6); impImgs.push({ key: o.path, slide: o.slide, prev: c.toDataURL('image/jpeg', 0.6) }); } catch {}
+      try { const { c } = await compress(new Blob([bytes]), 360, 0.6); impImgs.push({ key: o.path, slide: o.slide, n: bytes.length, prev: c.toDataURL('image/jpeg', 0.6) }); } catch {}
     }
     say('');
     if (!impImgs.length) return toast('No se encontraron fotos en esa PPT.');
+    // sugerencias conocidas: fotos de PPT ya revisadas, asignadas a su criterio
+    const sug = (window.SEED_MAP || {})[editId] || [];
+    const pos = {}; editP.secciones.forEach((s, si) => (s.items || []).forEach((x, ii) => { pos[x.id] = si + ':' + ii; }));
+    let nSug = 0;
+    for (const im of impImgs) { const m = sug.find(([f, n]) => f === im.key && n === im.n); if (m && pos[m[2]]) { impAssign.set(im.key, pos[m[2]]); nSug++; } }
+    if (nSug) setTimeout(() => toast(`Ya dejé asignadas ${nSug} fotos sugeridas. Revísalas, cambia las que quieras y toca Aplicar.`, 7000), 300);
     V = { n: 'pimp' }; render(); scrollTo(0, 0);
   } catch (e) { say('No se pudo leer el archivo' + (e?.message ? ': ' + e.message : '.')); }
 }

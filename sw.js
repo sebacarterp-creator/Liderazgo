@@ -1,4 +1,4 @@
-const CACHE = "liderazgo-v3";
+const CACHE = "liderazgo-v4";
 const ASSETS = ["./", "./index.html", "./app.js", "./ppt.js", "./refmap.js", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(ASSETS.map((u) => c.add(new Request(u, { cache: "reload" })).catch(() => {})))));
