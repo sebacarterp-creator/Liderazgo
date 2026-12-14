@@ -176,10 +176,18 @@ function stats(d) {
   }
   return { it, itOk, ph, pct: it ? Math.round(itOk * 100 / it) : 100 };
 }
+const ITRASH = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+async function borrarInsp(id) {
+  try { const { data: files } = await sb.storage.from(BUCKET).list(id, { limit: 1000 }); const paths = (files || []).map(f => id + '/' + f.name);
+    for (let k = 0; k < paths.length; k += 100) await sb.storage.from(BUCKET).remove(paths.slice(k, k + 100)); } catch {}
+  const { error } = await sb.from('gl_inspecciones').delete().eq('id', id);
+  if (error) { toast('No se pudo eliminar.'); return false; }
+  insps = insps.filter(x => x.id !== id); return true;
+}
 function rHome() {
   const enc = insps.filter(i => i.estado !== 'final'), fin = insps.filter(i => i.estado === 'final');
   const first = (profile?.nombre || '').split(' ')[0];
-  const card = i => `<button class="ins" data-act="open" data-id="${esc(i.id)}"><div class="ring" style="--p:${i.progreso || 0}"><span>${i.progreso || 0}%</span></div><div class="grow"><b>${esc(i.lugar_nombre)}</b><span class="mut">${esc(fmtF(i.fecha))} · ${esc(i.inspectores || '')}${i.created_by_name ? ' · ' + esc(i.created_by_name) : ''}${i.fotos_borradas ? ' · fotos borradas' : ''}</span></div></button>`;
+  const card = i => `<div class="insw"><button class="ins" data-act="open" data-id="${esc(i.id)}"><div class="ring" style="--p:${i.progreso || 0}"><span>${i.progreso || 0}%</span></div><div class="grow"><b>${esc(i.lugar_nombre)}</b><span class="mut">${esc(fmtF(i.fecha))} · ${esc(i.inspectores || '')}${i.created_by_name ? ' · ' + esc(i.created_by_name) : ''}${i.fotos_borradas ? ' · fotos borradas' : ''}</span></div></button>${(i.created_by === session.user.id || isAdmin()) ? `<button class="del" data-act="delh" data-id="${esc(i.id)}" aria-label="Eliminar inspección ${esc(i.lugar_nombre)}">${ITRASH}</button>` : ''}</div>`;
   shell('Liderazgo', 'Gestión de Liderazgo · WSS', false, `
   <section class="hero">
     <div><p style="margin-bottom:4px;opacity:1;font-weight:700;font-size:18px">Hola${first ? ', ' + esc(first) : ''}</p><p>Parte con un conversatorio con el trabajador y luego la app te guía punto por punto: qué revisar, dónde tomar cada foto y cómo debe verse. Al final descargas la PPT lista.</p>
@@ -503,19 +511,50 @@ async function genPPT() {
   } catch (e) { say('No se pudo generar la PPT' + (e?.message ? ': ' + e.message : '.')); }
   btn && (btn.disabled = false);
 }
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 function entregar(b, fn) {
-  const file = new File([b], fn, { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
-  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
-  const url = URL.createObjectURL(b);
+  const id = curId, file = new File([b], fn, { type: PPTX });
+  const isAndroid = /android/i.test(navigator.userAgent);
+  const fileShare = !isAndroid && navigator.canShare && navigator.canShare({ files: [file] });
+  const url = URL.createObjectURL(file);
+  let link = null, linkErr = false;
+  const msg = `Gestión de Liderazgo – ${cur.p.nombre} ${fmtF(cur.fecha)}`;
   const o = $('#ovl');
-  o.innerHTML = `<div class="sheet"><div class="dlg"><h3>PPT lista</h3><p class="mut" style="margin:0 0 12px">${esc(fn)}</p>
-    <div style="display:grid;gap:10px">${canShare ? '<button class="btn y full" data-s="share">Compartir (WhatsApp, correo…)</button>' : ''}
-    <a class="btn ${canShare ? 'l' : 'y'} full" href="${url}" download="${esc(fn)}" data-s="dl">Descargar</a>
-    <button class="btn g full" data-s="close">Cerrar</button></div></div></div>`;
+  const draw = () => {
+    o.innerHTML = `<div class="sheet"><div class="dlg"><h3>PPT lista</h3><p class="mut" style="margin:0 0 12px">${esc(fn)}</p>
+    <div style="display:grid;gap:10px">
+      <a class="btn y full" href="${url}" download="${esc(fn)}">Descargar PPT</a>
+      ${fileShare ? '<button class="btn l full" data-s="sharef">Compartir archivo</button>' : ''}
+      ${link ? `<button class="btn l full" data-s="sharel">Compartir enlace (WhatsApp, correo…)</button>
+        <div class="row" style="gap:8px"><a class="btn sm g grow" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg + '\n' + link)}">WhatsApp</a><a class="btn sm g grow" href="mailto:?subject=${encodeURIComponent(msg)}&body=${encodeURIComponent('Adjunto el enlace para descargar la presentación (válido por 7 días):\n' + link)}">Correo</a><button class="btn sm g grow" data-s="copy">Copiar</button></div>
+        <p class="mut" style="margin:0;font-size:13px">El enlace descarga la PPT y vence en 7 días.</p>`
+      : `<button class="btn l full" disabled>${linkErr ? 'No se pudo preparar el enlace para compartir' : 'Preparando enlace para compartir…'}</button>`}
+      <button class="btn g full" data-s="close">Cerrar</button></div></div></div>`;
+  };
+  draw();
+  (async () => {
+    try {
+      const { data: old } = await sb.storage.from(BUCKET).list(id, { limit: 1000 });
+      const prev = (old || []).filter(f => f.name.startsWith('ppt-')).map(f => id + '/' + f.name);
+      if (prev.length) await sb.storage.from(BUCKET).remove(prev);
+      const path = `${id}/ppt-${Date.now()}.pptx`;
+      const up = await sb.storage.from(BUCKET).upload(path, file, { contentType: PPTX });
+      if (up.error) throw up.error;
+      const sg = await sb.storage.from(BUCKET).createSignedUrl(path, 7 * 86400, { download: fn });
+      if (sg.error) throw sg.error;
+      link = sg.data.signedUrl;
+    } catch (e) { linkErr = true; }
+    if (o.onclick) draw();
+  })();
   o.onclick = async e => {
     const s = e.target.closest('[data-s]')?.dataset.s;
     if (e.target.classList.contains('sheet') || s === 'close') { o.innerHTML = ''; o.onclick = null; setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
-    if (s === 'share') { try { await navigator.share({ files: [file], title: fn }); } catch {} }
+    if (s === 'sharef') { try { await navigator.share({ files: [file], title: fn }); } catch (er) { if (er?.name !== 'AbortError') toast('Este teléfono no permite compartir el archivo. Usa "Compartir enlace".'); } }
+    if (s === 'sharel') {
+      if (navigator.share) { try { await navigator.share({ title: msg, text: msg + ' (enlace válido por 7 días)', url: link }); return; } catch (er) { if (er?.name === 'AbortError') return; } }
+      toast('Usa los botones WhatsApp, Correo o Copiar enlace.');
+    }
+    if (s === 'copy') { try { await navigator.clipboard.writeText(link); toast('Enlace copiado.'); } catch { prompt('Copia el enlace:', link); } }
   };
 }
 
@@ -793,6 +832,11 @@ document.addEventListener('click', async e => {
     cur = d; curId = data.id; curMeta = { created_by: data.created_by, fotos_borradas: false }; step = 0; dirty = false; V = { n: 'insp' }; render(); scrollTo(0, 0); return;
   }
   if (a === 'open') return openInsp(b.dataset.id);
+  if (a === 'delh') {
+    const i = insps.find(x => x.id === b.dataset.id); if (!i) return;
+    if (!(await ask(`¿Eliminar la inspección de ${i.lugar_nombre} (${fmtF(i.fecha)}) y sus fotos? No se puede deshacer.`, 'Eliminar', true))) return;
+    b.disabled = true; if (await borrarInsp(i.id)) toast('Inspección eliminada.'); return render();
+  }
   if (a === 'ver') return viewer(b.dataset.src);
   if (a === 'cam' || a === 'gal') { photoTarget = b.dataset.t; return (a === 'cam' ? $('#cam') : $('#gal')).click(); }
   if (a === 'impref') { pptMode = 'seed'; return $('#pptin').click(); }
@@ -869,10 +913,8 @@ document.addEventListener('click', async e => {
     if (a === 'reabrir') { cur.estado = 'curso'; touch(); return render(); }
     if (a === 'delinsp') {
       if (!(await ask('¿Eliminar esta inspección y sus fotos? No se puede deshacer.', 'Eliminar', true))) return;
-      const id = curId, paths = inspPaths(cur); clearTimeout(sT); dirty = false; cur = null; curId = null;
-      for (let k = 0; k < paths.length; k += 100) await sb.storage.from(BUCKET).remove(paths.slice(k, k + 100));
-      const { error } = await sb.from('gl_inspecciones').delete().eq('id', id);
-      if (error) toast('No se pudo eliminar.'); else insps = insps.filter(x => x.id !== id);
+      const id = curId; clearTimeout(sT); dirty = false; cur = null; curId = null;
+      if (await borrarInsp(id)) toast('Inspección eliminada.');
       V = { n: 'home' }; return render();
     }
   }
