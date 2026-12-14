@@ -523,7 +523,7 @@ function plantilla() {
       { id: rid(), titulo: 'Condiciones ambientales', tipo: 'checklist', intro: '', items: [mkC('Iluminación adecuada'), mkC('Ventilación suficiente'), mkC('Orden y aseo del lugar de trabajo')] },
       { id: rid(), titulo: 'Condiciones sanitarias', tipo: 'checklist', intro: '', items: [mkC('Servicios higiénicos operativos'), mkC('Agua potable disponible'), mkC('Lavamanos con jabón'), mkC('Comedor habilitado (si aplica)')] },
       { id: rid(), titulo: 'Orden y tránsito', tipo: 'checklist', intro: 'El orden y tránsito adecuados son fundamentales para prevenir accidentes y mejorar la eficiencia operacional. El cumplimiento total en esta área refleja disciplina y compromiso con la seguridad.', items: [mkC('Áreas limpias'), mkC('Vías de tránsito despejadas'), mkC('Sin obstáculos en el área de trabajo')] },
-      { id: rid(), titulo: 'Verificación de Riesgos Críticos', tipo: 'riesgos', intro: 'Cuenta con ART y verificación de SDPC en el área de trabajo', items: [mkC('ART y verificación de SDPC', 'Documento completo y firmado, que se lean los riesgos marcados.', true)] },
+      { id: rid(), titulo: 'Verificación de Riesgos Críticos', tipo: 'riesgos', intro: 'Cuenta con ART en el área de trabajo', items: [mkC('ART del área', 'ART completo y firmado, con los riesgos críticos y sus controles marcados y legibles.', true)] },
       { id: rid(), titulo: 'Evidencia fotográfica', tipo: 'checklist', intro: 'La evidencia fotográfica documenta visualmente el cumplimiento de los estándares de seguridad evaluados, proporcionando un registro verificable de las condiciones del lugar de trabajo.', items: [mkC('Información y señalética', '', true), mkC('Emergencia y extintores', '', true)] }
     ] };
 }
