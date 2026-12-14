@@ -23,7 +23,8 @@ const IBACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 
 /* ---------- estado ---------- */
 let session = null, profile = null;
-let lugares = new Map(), cfg = {}, refs = new Map(), insps = [];
+let lugares = new Map(), cfg = {}, refs = new Map(), insps = [], rfCat = {};
+const openCC = new Set();
 let V = { n: 'login' }, loading = false, menuOpen = false, loginErr = '';
 let cur = null, curId = null, curMeta = null, step = 0;
 const pend = {};              // destino -> [{tmp,url}]
@@ -110,14 +111,16 @@ function normP(p) {
   return p;
 }
 async function loadAll() {
-  const [l, c, i] = await Promise.all([
+  const [l, c, rfq, i] = await Promise.all([
     sb.from('gl_lugares').select('*').order('orden'),
     sb.from('gl_config').select('data').eq('id', 'general').maybeSingle(),
+    sb.from('gl_config').select('data').eq('id', 'rf').maybeSingle(),
     sb.from('gl_inspecciones').select('id,lugar_id,lugar_nombre,fecha,inspectores,estado,progreso,created_by,created_by_name,updated_at,ppt_at,fotos_borradas').order('updated_at', { ascending: false }).limit(200)
   ]);
   if (l.error || i.error) toast('No se pudieron cargar los datos. Revisa tu conexión.');
   lugares = new Map((l.data || []).map(r => [r.id, normP({ ...r.config, nombre: r.nombre, orden: r.orden })]));
   cfg = c.data?.data || {};
+  rfCat = rfq.data?.data?.rf || {};
   insps = i.data || [];
   await loadRefs();
 }
@@ -257,6 +260,19 @@ function rSec(s) {
   ${(s.items || []).map(it => itemHTML(s, it)).join('')}
   ${exHTML(s)}`;
 }
+const rfCode = it => { const m = it.rf || (String(it.texto || '').match(/RF[-\s]?0?(\d{1,2})\b/i) || [])[1]; return m ? String(m).padStart(2, '0') : null; };
+const rfInfo = (it, src) => { const c = rfCode(it); return c ? ((src || cur)?.rfc?.[c] || rfCat[c] || null) : null; };
+function ccHTML(it) {
+  const info = rfInfo(it); if (!info || !(info.cc || []).length) return '';
+  const st = cur.cc?.[it.id] || {}, n = info.cc.length, ok = info.cc.filter(c => st[c.id] === 'si').length, no = info.cc.filter(c => st[c.id] === 'no').length;
+  return `<details class="ccs" data-cc="${esc(it.id)}" ${openCC.has(it.id) ? 'open' : ''}><summary>Controles críticos <span class="mut">· ${ok}/${n} verificados${no ? ` · <b style="color:var(--bad)">${no} no</b>` : ''}</span></summary>
+    ${info.cc.map(c => `<div class="cc"><b>${esc(c.id)} · ${esc(c.n)}</b>
+      ${c.t ? `<p><span class="mut">Pregunta al trabajador:</span> ${esc(c.t)}</p>` : ''}
+      ${c.s ? `<p><span class="mut">Verificación del supervisor:</span> ${esc(c.s)}</p>` : ''}
+      <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['si', 'Sí', 'var(--ok)'], ['no', 'No', 'var(--bad)']].map(([v, l, col]) => `<button style="--c:${col}" class="${st[c.id] === v ? 'on' : ''}" data-act="cc" data-i="${esc(it.id)}" data-c="${esc(c.id)}" data-v="${v}" aria-pressed="${st[c.id] === v}">${l}</button>`).join('')}</div></div>`).join('')}
+    ${no ? '<div class="note"><b>Si alguna de las preguntas tiene como respuesta "NO", detenga la actividad.</b> Trabajador: aplique tarjeta verde y notifique al supervisor. Supervisor: gestione y asegure la implementación del control crítico en terreno. Se creó un hallazgo por cada control en "No".</div>' : ''}
+    <p class="mut" style="font-size:12px;margin:8px 0 0">Fuente: SIGO-G-012 Controles Críticos que Salvan Vidas.</p></details>`;
+}
 function itemHTML(s, it) {
   const r = cur.r[it.id] || {}, risk = s.tipo === 'riesgos', arr = cur.f[it.id] || [], t = 'pt:' + it.id;
   const ops = risk ? [['si', 'Identifica', 'var(--ok)'], ['no', 'No identifica', 'var(--bad)'], ['na', 'No aplica', 'var(--mut)']]
@@ -270,6 +286,7 @@ function itemHTML(s, it) {
    ${it.soloFoto ? '' : `<div class="seg ${risk ? 's3' : ''}">${ops.map(([v, l, c]) => `<button style="--c:${c}" class="${r.e === v ? 'on' : ''}" data-act="est" data-i="${esc(it.id)}" data-v="${v}" aria-pressed="${r.e === v}">${l}</button>`).join('')}</div>`}
    ${showObs ? `<textarea class="t" data-k="obs" data-i="${esc(it.id)}" placeholder="Observación (sale en la PPT)">${esc(r.obs || '')}</textarea>` : ''}
    ${hz >= 0 ? `<div class="note">Se creó el hallazgo H${hz + 1}. Complétalo en el paso Hallazgos.</div>` : ''}
+   ${risk ? ccHTML(it) : ''}
    <div class="mut" style="font-size:12px;margin:10px 0 4px">Fotos tomadas${arr.length ? ' (' + arr.length + ')' : ''}</div>
    <div class="thumbs">${thumbs(t, arr)}</div>${phBtns(t, arr.length ? 'Otra foto' : 'Tomar foto')}</div>`;
 }
@@ -449,7 +466,7 @@ document.addEventListener('change', e => {
 /* ---------- PPT ---------- */
 let libP = null;
 function lib(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=5'); })(); }
+function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=6'); })(); }
 async function blobToData(b, max = 1400) {
   const bmp = await createImageBitmap(b);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
@@ -471,9 +488,12 @@ async function genPPT() {
       const { data, error } = await sb.storage.from(BUCKET).download(p);
       if (!error && data) { try { imgs[p] = await blobToData(data); } catch {} }
     }
+    let cfgP = cfg;
     if (cfg.portada && refs.get(cfg.portada)) imgs[cfg.portada] = await dataDims(refs.get(cfg.portada));
+    else { try { const r = await fetch('assets/portada.jpg'); if (r.ok) { imgs.__portada = await blobToData(await r.blob(), 1200); cfgP = { ...cfg, portada: '__portada' }; } } catch {} }
+    const rfc = { ...(cur.rfc || {}) }; for (const s of cur.p.secciones || []) if (s.tipo === 'riesgos') for (const it of s.items || []) { const c = rfCode(it); if (c && !rfc[c] && rfCat[c]) rfc[c] = rfCat[c]; }
     say('Armando presentación…');
-    const pres = window.buildPpt(window.PptxGenJS, cur, cfg, imgs);
+    const pres = window.buildPpt(window.PptxGenJS, { ...cur, rfc }, cfgP, imgs);
     const b = await pres.write({ outputType: 'blob' });
     const fn = `GESTION DE LIDERAZGO - ${cur.p.nombre} ${fmtF(cur.fecha)}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.pptx';
     await sb.from('gl_inspecciones').update({ ppt_at: new Date().toISOString() }).eq('id', curId);
@@ -539,8 +559,8 @@ function rLugares() {
   <div class="sec-h"><h2>Conversatorio</h2></div>
   <button class="ins" data-act="preg"><div class="grow"><b>Preguntas del conversatorio</b><span class="mut">${(cfg.preguntas || []).length} preguntas · foto del trabajador con sus EPP</span></div><span aria-hidden="true">›</span></button>
   <div class="sec-h"><h2>Portada de la PPT</h2></div>
-  <div class="card"><div class="row" style="align-items:flex-start">${refSrc(cfg.portada) ? `<button class="ref" style="width:80px;background:url('${esc(refSrc(cfg.portada))}') center/cover" data-act="ver" data-src="${esc(refSrc(cfg.portada))}" aria-label="Ver imagen de portada"></button>` : '<div class="ref none" style="width:80px">Sin imagen</div>'}
-  <div class="grow"><p class="mut" style="margin:0 0 8px">Imagen de la franja derecha de la portada (logos).</p><div class="thumbs">${thumbs('portada', [])}</div><button class="btn sm l" data-act="gal" data-t="portada">${IGAL}Cambiar imagen</button></div></div></div>` : ''}`);
+  <div class="card"><div class="row" style="align-items:flex-start">${(() => { const src = refSrc(cfg.portada) || 'assets/portada.jpg'; return `<button class="ref" style="width:80px;background:url('${esc(src)}') center/cover" data-act="ver" data-src="${esc(src)}" aria-label="Ver imagen de portada"></button>`; })()}
+  <div class="grow"><p class="mut" style="margin:0 0 8px">Imagen de la franja derecha de la portada (logos). Se usa en todos los lugares de trabajo.</p><div class="thumbs">${thumbs('portada', [])}</div><button class="btn sm l" data-act="gal" data-t="portada">${IGAL}Cambiar imagen</button></div></div></div>` : ''}`);
 }
 function rEdit() {
   const p = editP, ro = !isAdmin();
@@ -562,17 +582,19 @@ function rEdit() {
     <label class="f">Criterios</label>
     ${(s.items || []).map((x, ii) => { const P = 'secciones.' + si + '.items.' + ii; return `<div class="ptE" style="grid-template-columns:minmax(0,1fr)">
       <div class="row"><input class="t grow" ${s.tipo === 'riesgos' && !x.soloFoto ? 'list="rfs"' : ''} data-e="${P}.texto" value="${esc(x.texto)}" placeholder="${s.tipo === 'riesgos' ? 'Ej: RF-02 Trabajos en altura' : 'Ej: Orden y aseo del lugar de trabajo'}" ${D}>${mini(P)}</div>
+      ${s.tipo === 'riesgos' && rfCat[rfCode(x)] ? `<p class="mut" style="font-size:13px;margin:0 0 6px">${rfCat[rfCode(x)].cc.length} controles críticos (SIGO-G-012): ${rfCat[rfCode(x)].cc.map(c => c.id).join(', ')}</p>` : ''}
       <textarea class="t" style="min-height:56px" data-e="${P}.buscar" placeholder="Qué buscar / cómo debe verse" ${D}>${esc(x.buscar)}</textarea>
       ${ro ? (x.soloFoto ? '<span class="tag">Solo fotos</span>' : '') : `<label class="chk"><input type="checkbox" data-e="${P}.soloFoto" ${x.soloFoto ? 'checked' : ''}> Solo fotos (sin evaluar ${s.tipo === 'riesgos' ? 'ART' : 'Cumple / No cumple'})</label>`}
       <div class="mut" style="font-size:12px;margin:6px 0 4px">Ejemplos de referencia (${(x.refs || []).length})</div>
       <div class="refrow">${(x.refs || []).map(r => { const rs = refSrc(r); return `<div class="th" style="width:64px;height:86px"><img src="${esc(rs)}" alt="Ejemplo" data-act="ver" data-src="${esc(rs)}">${ro ? '' : `<button class="x" aria-label="Quitar ejemplo" data-act="erefdel" data-p="${P}" data-r="${esc(r)}">×</button>`}</div>`; }).join('')}${ro ? '' : thumbs('ref:' + si + ':' + ii, [])}</div>
       ${ro ? '' : `<button class="btn sm g" data-act="gal" data-t="ref:${si}:${ii}">${IGAL}Agregar ejemplo</button>`}
     </div>`; }).join('') || '<p class="mut">Sin criterios.</p>'}
-    ${ro ? '' : `<button class="btn sm l" data-act="eadd" data-p="secciones.${si}.items">${s.tipo === 'riesgos' ? 'Agregar RF o criterio' : 'Agregar criterio'}</button>`}
+    ${ro || s.tipo !== 'riesgos' ? '' : `<div class="row" style="margin-bottom:8px"><select class="t grow" id="rfsel-${si}"><option value="">Agregar RF de la lista oficial…</option>${Object.entries(rfCat).filter(([c]) => !(s.items || []).some(x => rfCode(x) === c)).map(([c, r]) => `<option value="${c}">RF-${c} ${esc(r.nombre)}</option>`).join('')}</select><button class="btn sm" data-act="eaddrf" data-si="${si}">Agregar</button></div>`}
+    ${ro ? '' : `<button class="btn sm l" data-act="eadd" data-p="secciones.${si}.items">${s.tipo === 'riesgos' ? 'Agregar otro criterio' : 'Agregar criterio'}</button>`}
   </div></details>`).join('')}
   ${ro ? '' : `<button class="btn l full" data-act="eaddsec">Agregar sección</button>
   <div style="display:grid;gap:10px;margin-top:20px"><button class="btn y full" data-act="esave">Guardar lugar de trabajo</button>${editId ? '<button class="btn r full" data-act="edelp">Eliminar lugar de trabajo</button>' : ''}</div>`}
-  <datalist id="rfs">${['RF-02 Trabajos en altura', 'RF-09 Partes móviles', 'RF-20 Sílice', 'RF-21 Arsénico', 'RF-22 Falla de estructuras para tránsito y uso de personas', 'RF-27 Atropello'].map(x => `<option value="${x}">`).join('')}</datalist>
+  <datalist id="rfs">${Object.entries(rfCat).map(([c, r]) => `<option value="RF-${c} ${esc(r.nombre)}">`).join('')}</datalist>
   </div>`);
 }
 function rPreg() {
@@ -761,7 +783,8 @@ document.addEventListener('click', async e => {
     const p = lugares.get(newSel); if (!p) return;
     const fecha = $('#nf').value || today(), ins = $('#ni').value.trim(); ls.set('gl-insp', ins);
     const n = Math.max(1, +(p.conv?.trabajadores || 1));
-    const d = { p: clone(p), preg: clone(cfg.preguntas || []), fotoT: clone(cfg.fotoTrabajador || {}), fecha, inspectores: ins, estado: 'curso', r: {}, f: {}, x: {}, h: [],
+    const rfc = {}; for (const s of p.secciones || []) if (s.tipo === 'riesgos') for (const it of s.items || []) { const c = rfCode(it); if (c && rfCat[c]) rfc[c] = clone(rfCat[c]); }
+    const d = { p: clone(p), rfc, cc: {}, preg: clone(cfg.preguntas || []), fotoT: clone(cfg.fotoTrabajador || {}), fecha, inspectores: ins, estado: 'curso', r: {}, f: {}, x: {}, h: [],
       conv: Array.from({ length: n }, () => ({ id: rid(), cargo: '', r: {}, accion: '', fotos: [] })) };
     b.disabled = true;
     const { data, error } = await sb.from('gl_inspecciones').insert({ lugar_id: newSel, lugar_nombre: p.nombre, fecha, inspectores: ins, created_by_name: profile?.nombre || '', data: d, progreso: 0 }).select('id,lugar_id,lugar_nombre,fecha,inspectores,estado,progreso,created_by,created_by_name,updated_at,ppt_at,fotos_borradas').single();
@@ -799,6 +822,15 @@ document.addEventListener('click', async e => {
     }
     if (a === 'cvadd') { cur.conv.push({ id: rid(), cargo: '', r: {}, accion: '', fotos: [] }); touch(); render(); const l = document.querySelectorAll('.cv'); l[l.length - 1]?.scrollIntoView({ block: 'start' }); return; }
     if (a === 'cvdel') { if (!(await ask('¿Quitar este trabajador del conversatorio?', 'Quitar', true))) return; cur.conv = cur.conv.filter(w => w.id !== b.dataset.w); touch(); const y = scrollY; render(); return scrollTo(0, y); }
+    if (a === 'cc') {
+      const id = b.dataset.i, c = b.dataset.c, v = b.dataset.v, st = ((cur.cc ??= {})[id] ??= {});
+      st[c] = st[c] === v ? null : v;
+      const { s, it: item } = secItem(id), info = rfInfo(item), ctrl = (info?.cc || []).find(x => x.id === c), og = 'cc:' + id + ':' + c;
+      const hi = cur.h.findIndex(h => h.origen === og);
+      if (st[c] === 'no' && hi < 0) cur.h.push({ id: rid(), origen: og, texto: `${item.texto} – ${c} ${ctrl?.n || ''}: control crítico no implementado en terreno.`, accion: '', resp: '', plazo: '', estado: 'pendiente', fotos: [] });
+      if (st[c] !== 'no' && hi >= 0) { const h = cur.h[hi]; if (!(h.accion || '').trim() && !(h.fotos || []).length) cur.h.splice(hi, 1); }
+      openCC.add(id); touch(); repl('it-' + id, itemHTML(s, item)); updChips(); return;
+    }
     if (a === 'est') {
       const id = b.dataset.i, v = b.dataset.v, r = cur.r[id] ??= {};
       r.e = r.e === v ? null : v;
@@ -851,6 +883,7 @@ document.addEventListener('click', async e => {
   if (a === 'preg') { editQ = { preguntas: clone(cfg.preguntas || []), fotoTrabajador: clone(cfg.fotoTrabajador || {}) }; qDirty = false; return go('preg'); }
   if (V.n === 'pedit' && isAdmin()) {
     keepOpen();
+    if (a === 'eaddrf') { const si = +b.dataset.si, c = $('#rfsel-' + si)?.value; if (!c) return toast('Elige un RF de la lista.'); const s = editP.secciones[si], r = rfCat[c]; const at = (s.items || []).findIndex(x => x.soloFoto); const it = { id: 'rf' + c, texto: `RF-${c} ${r.nombre}`, rf: c, buscar: '', refs: [] }; if (at >= 0) s.items.splice(at, 0, it); else (s.items ??= []).push(it); editDirty = true; return reEdit(); }
     if (a === 'eadd') { const arr = pathGet(editP, b.dataset.p); arr.push({ id: rid(), texto: '', buscar: '', refs: [] }); editDirty = true; return reEdit(); }
     if (a === 'erefdel') { const it = pathGet(editP, b.dataset.p); it.refs = (it.refs || []).filter(r => r !== b.dataset.r); editDirty = true; return reEdit(); }
     if (a === 'eaddsec') { editP.secciones.push({ id: rid(), titulo: 'Nueva sección', tipo: 'checklist', intro: '', items: [], _open: true }); editDirty = true; return reEdit(); }
@@ -918,6 +951,7 @@ document.addEventListener('change', e => {
   if (V.n === 'pedit' && isAdmin() && el.tagName === 'SELECT' && el.dataset.e) { pathSet(editP, el.dataset.e, el.value); editDirty = true; reEdit(); }
   if (V.n === 'preg' && el.tagName === 'SELECT' && el.dataset.q) { pathSet(editQ, el.dataset.q, el.value); const p = pathGet(editQ, el.dataset.q.replace(/\.tipo$/, '')); if (el.value === 'opciones' && !(p.opciones || []).length) p.opciones = [{ t: 'Sí', alerta: false }, { t: 'No', alerta: true }]; qDirty = true; const y = scrollY; render(); scrollTo(0, y); }
 });
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.ccs')) { if (d.open) openCC.add(d.dataset.cc); else openCC.delete(d.dataset.cc); } }, true);
 addEventListener('pagehide', () => { if (dirty) flush(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty) flush(); });
 

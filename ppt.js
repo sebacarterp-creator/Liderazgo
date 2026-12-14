@@ -64,7 +64,9 @@
     }
   }
 
+  const rfCodeOf = it => { const m = it.rf || (String(it.texto || '').match(/RF[-\s]?0?(\d{1,2})\b/i) || [])[1]; return m ? String(m).padStart(2, '0') : null; };
   function buildPpt(PptxGenJS, insp, cfg, imgs) {
+    const CC = insp.cc || {}, RFC = insp.rfc || {};
     const pres = new PptxGenJS();
     pres.layout = 'LAYOUT_16x9';
     const P = insp.p, R = insp.r || {}, F = insp.f || {}, X = insp.x || {}, HZ = insp.h || [];
@@ -239,6 +241,9 @@
             s.addText(m ? m[1].toUpperCase() : '', { x: cx + 0.18, y: cy + 0.06, w: cw - 0.3, h: 0.26, fontFace: FT, fontSize: 13, color: NAVY, margin: 0, valign: 'middle' });
             s.addText(m ? m[2] : it.texto, { x: cx + 0.18, y: cy + 0.32, w: cw - 0.3, h: Math.max(0.2, chh - 0.62), fontFace: FB, fontSize: 8.5, bold: true, color: INK, margin: 0, valign: 'top', fit: 'shrink' });
             pill(s, cx + 0.18, cy + chh - 0.3, Math.min(1.25, cw - 0.3), r.e);
+            { const info = RFC[rfCodeOf(it)], st = CC[it.id] || {};
+              if (info && info.cc && Object.values(st).some(Boolean)) { const ok = info.cc.filter(c => st[c.id] === 'si').length, no = info.cc.filter(c => st[c.id] === 'no').length;
+                s.addText(`Controles críticos: ${ok}/${info.cc.length}` + (no ? ` · ${no} no` : ''), { x: cx + 0.18, y: cy + chh - 0.52, w: cw - 0.3, h: 0.18, fontFace: FB, fontSize: 7, bold: true, color: no ? BAD : OK, margin: 0 }); } }
             if (r.obs) s.addText(cut(r.obs, 40), { x: cx + 1.5, y: cy + chh - 0.32, w: cw - 1.6, h: 0.26, fontFace: FB, fontSize: 7, italic: true, color: MUT, margin: 0, valign: 'middle', fit: 'shrink' });
           });
           if (sec.intro) s.addText(sec.intro, { x: 0.38, y: SH - 0.72, w: colW, h: 0.3, fontFace: FB, fontSize: 9, italic: true, color: INK, margin: 0, valign: 'middle' });
@@ -281,6 +286,35 @@
         const area = { x: 0.38, y: top, w: SW - 0.76, h: SH - 0.42 - top };
         const [now, later] = fitChunk(rest, area, 1.35);
         drawPhotos(s, mosaic(now, area).placed); rest = later;
+      }
+      if (riesgos) {
+        const rows = [];
+        for (const it of items) {
+          const info = RFC[rfCodeOf(it)], st = CC[it.id] || {};
+          if (!info || !info.cc || !Object.values(st).some(Boolean)) continue;
+          rows.push({ head: it.texto });
+          for (const c of info.cc) rows.push({ id: c.id, n: c.n, v: st[c.id] });
+        }
+        for (let k = 0; k < rows.length; k += 14) {
+          const chunk = rows.slice(k, k + 14);
+          const s = chrome('Controles críticos verificados' + (k ? ' (cont.)' : ''), k ? '' : 'Verificación en terreno de los controles críticos de cada riesgo de fatalidad (SIGO-G-012 Controles Críticos que Salvan Vidas).');
+          let y = k ? 1.05 : 1.38;
+          const rh = Math.min(0.27, (SH - 0.5 - y) / chunk.length);
+          for (const r of chunk) {
+            if (r.head) {
+              s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
+              s.addText(r.head, { x: 0.5, y, w: SW - 1, h: rh - 0.03, fontFace: FB, fontSize: 8.5, bold: true, color: WHITE, margin: 0, valign: 'middle' });
+            } else {
+              const c = r.v === 'si' ? OK : r.v === 'no' ? BAD : NA, t = r.v === 'si' ? 'VERIFICADO' : r.v === 'no' ? 'NO IMPLEMENTADO' : 'SIN VERIFICAR';
+              s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: WHITE }, line: { color: WHITE, width: 0 } });
+              s.addShape('rect', { x: 0.38, y, w: 0.06, h: rh - 0.03, fill: { color: c }, line: { color: c, width: 0 } });
+              s.addText([{ text: r.id + '  ', options: { bold: true, color: NAVY } }, { text: r.n, options: { color: INK } }], { x: 0.55, y, w: SW - 2.9, h: rh - 0.03, fontFace: FB, fontSize: 8, margin: 0, valign: 'middle', fit: 'shrink' });
+              s.addShape('roundRect', { x: SW - 2.15, y: y + (rh - 0.03 - 0.19) / 2, w: 1.7, h: 0.19, rectRadius: 0.09, fill: { color: c }, line: { color: c, width: 0 } });
+              s.addText(t, { x: SW - 2.15, y: y + (rh - 0.03 - 0.19) / 2, w: 1.7, h: 0.19, fontFace: FB, fontSize: 6.5, bold: true, color: WHITE, align: 'center', valign: 'middle', margin: 0 });
+            }
+            y += rh;
+          }
+        }
       }
     }
 
