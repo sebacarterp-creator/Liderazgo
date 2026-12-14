@@ -99,6 +99,16 @@ async function afterAuth() {
 }
 
 /* ---------- datos ---------- */
+// Cada sección tiene criterios (items). Un criterio puede evaluarse (Cumple/Obs/No cumple) o ser solo de fotos,
+// y tiene varias fotos de ejemplo (refs) y varias fotos tomadas. Convierte la estructura antigua (puntos de foto).
+function normP(p) {
+  for (const s of p.secciones || []) {
+    s.items = (s.items || []).map(it => ({ buscar: '', ...it, refs: it.refs || (it.ref ? [it.ref] : []) }));
+    if ((s.fotos || []).length) s.items.push(...s.fotos.map(f => ({ id: f.id, texto: f.nombre || '', buscar: f.criterio || '', refs: f.ref ? [f.ref] : [], soloFoto: true })));
+    delete s.fotos;
+  }
+  return p;
+}
 async function loadAll() {
   const [l, c, i] = await Promise.all([
     sb.from('gl_lugares').select('*').order('orden'),
@@ -106,14 +116,14 @@ async function loadAll() {
     sb.from('gl_inspecciones').select('id,lugar_id,lugar_nombre,fecha,inspectores,estado,progreso,created_by,created_by_name,updated_at,ppt_at,fotos_borradas').order('updated_at', { ascending: false }).limit(200)
   ]);
   if (l.error || i.error) toast('No se pudieron cargar los datos. Revisa tu conexión.');
-  lugares = new Map((l.data || []).map(r => [r.id, { ...r.config, nombre: r.nombre, orden: r.orden }]));
+  lugares = new Map((l.data || []).map(r => [r.id, normP({ ...r.config, nombre: r.nombre, orden: r.orden })]));
   cfg = c.data?.data || {};
   insps = i.data || [];
   await loadRefs();
 }
 function refIds() {
   const ids = new Set();
-  for (const p of lugares.values()) for (const s of p.secciones || []) for (const f of s.fotos || []) if (f.ref) ids.add(f.ref);
+  for (const p of lugares.values()) for (const s of p.secciones || []) for (const it of s.items || []) for (const r of it.refs || []) ids.add(r);
   if (cfg.portada) ids.add(cfg.portada);
   return [...ids];
 }
@@ -155,19 +165,14 @@ function render() {
   if (n === 'pimp') return rImp();
 }
 function stats(d) {
-  let it = 0, itOk = 0, pt = 0, ptOk = 0;
-  for (const s of d.p?.secciones || []) {
-    for (const x of s.items || []) { it++; if (d.r?.[x.id]?.e) itOk++; }
-    for (const f of s.fotos || []) if (f.obligatoria !== false) { pt++; if ((d.f?.[f.id] || []).length) ptOk++; }
-  }
+  let it = 0, itOk = 0, ph = 0;
+  for (const s of d.p?.secciones || []) for (const x of s.items || []) { if (!x.soloFoto) { it++; if (d.r?.[x.id]?.e) itOk++; } ph += (d.f?.[x.id] || []).length; }
   for (const w of d.conv || []) {
     for (const q of d.preg || []) if (q.tipo !== 'texto') { it++; if (w.r?.[q.id]) itOk++; }
-    pt++; if ((w.fotos || []).length) ptOk++;
+    it++; if ((w.fotos || []).length) itOk++;
   }
-  const tot = it + pt, ok = itOk + ptOk;
-  return { it, itOk, pt, ptOk, pct: tot ? Math.round(ok * 100 / tot) : 100 };
+  return { it, itOk, ph, pct: it ? Math.round(itOk * 100 / it) : 100 };
 }
-
 function rHome() {
   const enc = insps.filter(i => i.estado !== 'final'), fin = insps.filter(i => i.estado === 'final');
   const first = (profile?.nombre || '').split(' ')[0];
@@ -193,7 +198,7 @@ function rNueva() {
   const defIns = ls.get('gl-insp', [profile?.cargo, profile?.grupo].filter(Boolean).join(' ') || 'Coordinador de Turno');
   shell('Nueva inspección', 'Elige el lugar de trabajo', true, `
   <label class="f">Lugar de trabajo</label>
-  ${ps.length ? ps.map(p => { const nf = (p.secciones || []).reduce((a, s) => a + (s.fotos || []).length, 0); return `<button class="pick ${newSel === p.id ? 'on' : ''}" data-act="sel" data-id="${esc(p.id)}"><b>${esc(p.nombre)}</b><br><span class="mut">${(p.secciones || []).length} secciones · ${nf} puntos de foto · conversatorio con ${p.conv?.trabajadores || 1} ${(p.conv?.trabajadores || 1) === 1 ? 'trabajador' : 'trabajadores'}</span></button>`; }).join('') : '<div class="empty">Todavía no hay lugares de trabajo configurados.</div>'}
+  ${ps.length ? ps.map(p => { const nf = (p.secciones || []).reduce((a, s) => a + (s.items || []).length, 0); return `<button class="pick ${newSel === p.id ? 'on' : ''}" data-act="sel" data-id="${esc(p.id)}"><b>${esc(p.nombre)}</b><br><span class="mut">${(p.secciones || []).length} secciones · ${nf} criterios · conversatorio con ${p.conv?.trabajadores || 1} ${(p.conv?.trabajadores || 1) === 1 ? 'trabajador' : 'trabajadores'}</span></button>`; }).join('') : '<div class="empty">Todavía no hay lugares de trabajo configurados.</div>'}
   <label class="f" for="nf">Fecha</label><input class="t" type="date" id="nf" value="${today()}">
   <label class="f" for="ni">Inspeccionan</label><input class="t" id="ni" value="${esc(defIns)}">
   <div style="margin-top:18px"><button class="btn y full" data-act="crear" ${newSel ? '' : 'disabled'}>Comenzar inspección</button></div>`);
@@ -201,9 +206,8 @@ function rNueva() {
 
 /* ---------- inspección guiada ---------- */
 function stepsOf(d) { return [{ k: 'c' }, ...(d.p.secciones || []).map(s => ({ k: 's', s })), { k: 'h' }, { k: 'r' }]; }
-function secPoint(id) { for (const s of cur.p.secciones) for (const f of s.fotos || []) if (f.id === id) return { s, f }; return {}; }
 function secItem(id) { for (const s of cur.p.secciones) for (const it of s.items || []) if (it.id === id) return { s, it }; return {}; }
-function secCount(s) { let t = 0, o = 0; for (const x of s.items || []) { t++; if (cur.r[x.id]?.e) o++; } for (const f of s.fotos || []) { if (f.obligatoria === false) continue; t++; if ((cur.f[f.id] || []).length) o++; } return [o, t]; }
+function secCount(s) { let t = 0, o = 0, ph = 0; for (const x of s.items || []) { if (!x.soloFoto) { t++; if (cur.r[x.id]?.e) o++; } ph += (cur.f[x.id] || []).length; } return [o, t, ph]; }
 function convCount() { let t = 0, o = 0; for (const w of cur.conv) { for (const q of cur.preg) if (q.tipo !== 'texto') { t++; if (w.r[q.id]) o++; } t++; if ((w.fotos || []).length) o++; } return [o, t]; }
 const isAlert = (q, v) => (q.opciones || []).some(op => op.t === v && op.alerta);
 const wAlert = w => cur.preg.some(q => isAlert(q, w.r[q.id]));
@@ -213,7 +217,7 @@ function rInsp() {
   const chips = st.map((x, i) => {
     let lbl, extra = '', ok = false;
     if (x.k === 'c') { const [o, t] = convCount(); lbl = 'Conversatorio'; extra = `<i>${o}/${t}</i>`; ok = t && o === t; }
-    else if (x.k === 's') { const [o, t] = secCount(x.s); lbl = x.s.titulo; extra = t ? `<i>${o}/${t}</i>` : ''; ok = t && o === t; }
+    else if (x.k === 's') { const [o, t, ph] = secCount(x.s); lbl = x.s.titulo; extra = t ? `<i>${o}/${t}</i>` : `<i>${ph} fotos</i>`; ok = t ? o === t : ph > 0; }
     else if (x.k === 'h') { lbl = 'Hallazgos'; extra = `<i>${cur.h.length}</i>`; }
     else lbl = 'Resumen y PPT';
     return `<button class="${i === step ? 'on' : ''} ${ok ? 'ok' : ''}" data-act="go" data-i="${i}">${esc(lbl)}${extra}</button>`;
@@ -247,22 +251,27 @@ function cvHTML(w, i) {
   </div>`;
 }
 function rSec(s) {
-  const r = s.tipo === 'riesgos';
+  const r = s.tipo === 'riesgos', ev = (s.items || []).filter(x => !x.soloFoto).length;
   return `<h2 class="step-t">${esc(s.titulo)}</h2>${s.intro ? `<p class="mut" style="margin:0 0 12px">${esc(s.intro)}</p>` : ''}
-  ${(s.items || []).length ? `<div class="sec-h" style="margin-top:8px"><h2>${r ? 'Riesgos críticos' : 'Checklist'}</h2><span class="mut">${r ? '¿La ART lo identifica?' : 'Marca cada ítem'}</span></div>${s.items.map(it => itemHTML(s, it)).join('')}` : ''}
-  ${(s.fotos || []).length ? `<div class="sec-h"><h2>Fotos a tomar</h2><span class="mut">${s.fotos.length} ${s.fotos.length === 1 ? 'punto' : 'puntos'}</span></div>${s.fotos.map((f, i) => ptHTML(f, i)).join('')}` : ''}
+  ${ev ? `<p class="info">${r ? 'Revisa si la ART identifica cada riesgo crítico. Las fotos son opcionales: agrega las que sirvan como evidencia.' : 'Evalúa cada criterio y agrega las fotos que sirvan como evidencia (las que necesites).'}</p>` : '<p class="info">Toma las fotos que sirvan como evidencia de cada tema (las que necesites).</p>'}
+  ${(s.items || []).map(it => itemHTML(s, it)).join('')}
   ${exHTML(s)}`;
 }
 function itemHTML(s, it) {
-  const r = cur.r[it.id] || {}, risk = s.tipo === 'riesgos';
+  const r = cur.r[it.id] || {}, risk = s.tipo === 'riesgos', arr = cur.f[it.id] || [], t = 'pt:' + it.id;
   const ops = risk ? [['si', 'Identifica', 'var(--ok)'], ['no', 'No identifica', 'var(--bad)'], ['na', 'No aplica', 'var(--mut)']]
     : [['c', 'Cumple', 'var(--ok)'], ['o', 'Observación', 'var(--obs)'], ['n', 'No cumple', 'var(--bad)'], ['na', 'No aplica', 'var(--mut)']];
   const hz = cur.h.findIndex(h => h.origen === it.id);
-  const showObs = (r.e && r.e !== 'c' && r.e !== 'si') || r.obs;
-  return `<div class="it" id="it-${esc(it.id)}"><b>${esc(it.texto)}</b>
-   <div class="seg ${risk ? 's3' : ''}">${ops.map(([v, l, c]) => `<button style="--c:${c}" class="${r.e === v ? 'on' : ''}" data-act="est" data-i="${esc(it.id)}" data-v="${v}" aria-pressed="${r.e === v}">${l}</button>`).join('')}</div>
+  const showObs = !it.soloFoto && ((r.e && r.e !== 'c' && r.e !== 'si') || r.obs);
+  const refs = (it.refs || []).map(refSrc).filter(Boolean);
+  return `<div class="it ${arr.length ? 'done' : ''}" id="it-${esc(it.id)}"><b style="font-size:17px">${esc(it.texto)}</b>
+   ${it.buscar ? `<p style="margin:2px 0 8px;font-size:15px"><span class="mut">Qué buscar:</span> ${esc(it.buscar)}</p>` : ''}
+   ${refs.length ? `<div class="mut" style="font-size:12px;margin-bottom:4px">Ejemplos de referencia</div><div class="refrow">${refs.map(src => `<button class="ref" data-act="ver" data-src="${esc(src)}" aria-label="Ver ejemplo" style="background:url('${esc(src)}') center/cover"></button>`).join('')}</div>` : ''}
+   ${it.soloFoto ? '' : `<div class="seg ${risk ? 's3' : ''}">${ops.map(([v, l, c]) => `<button style="--c:${c}" class="${r.e === v ? 'on' : ''}" data-act="est" data-i="${esc(it.id)}" data-v="${v}" aria-pressed="${r.e === v}">${l}</button>`).join('')}</div>`}
    ${showObs ? `<textarea class="t" data-k="obs" data-i="${esc(it.id)}" placeholder="Observación (sale en la PPT)">${esc(r.obs || '')}</textarea>` : ''}
-   ${hz >= 0 ? `<div class="note">Se creó el hallazgo H${hz + 1}. Complétalo en el paso Hallazgos.</div>` : ''}</div>`;
+   ${hz >= 0 ? `<div class="note">Se creó el hallazgo H${hz + 1}. Complétalo en el paso Hallazgos.</div>` : ''}
+   <div class="mut" style="font-size:12px;margin:10px 0 4px">Fotos tomadas${arr.length ? ' (' + arr.length + ')' : ''}</div>
+   <div class="thumbs">${thumbs(t, arr)}</div>${phBtns(t, arr.length ? 'Otra foto' : 'Tomar foto')}</div>`;
 }
 function thumbs(t, arr) {
   return [...(arr || []).map(o => { const u = urls.get(o.id) || ''; return `<div class="th"><img loading="lazy" alt="Foto tomada" src="${esc(u)}" data-act="ver" data-src="${esc(u)}"><button class="x" aria-label="Quitar foto" data-act="rmf" data-t="${esc(t)}" data-id="${esc(o.id)}">×</button></div>`; }),
@@ -270,15 +279,6 @@ function thumbs(t, arr) {
 }
 function phBtns(t, label) {
   return `<div class="ph-btns"><button class="btn sm" data-act="cam" data-t="${esc(t)}">${ICAM}${esc(label || 'Tomar foto')}</button><button class="btn sm l" data-act="gal" data-t="${esc(t)}">${IGAL}Galería</button></div>`;
-}
-function ptHTML(f, i) {
-  const arr = cur.f[f.id] || [], t = 'pt:' + f.id, done = arr.length > 0, rs = refSrc(f.ref);
-  return `<div class="pt ${done ? 'done' : ''}" id="pt-${esc(f.id)}">
-    <div>${rs ? `<button class="ref" data-act="ver" data-src="${esc(rs)}" aria-label="Ver foto de referencia" style="background:url('${esc(rs)}') center/cover"></button><div class="refl">Referencia</div>` : '<div class="ref none">Sin foto de referencia</div>'}</div>
-    <div><h3><span class="num">${done ? '✓' : i + 1}</span><span>${esc(f.nombre)}${f.obligatoria === false ? ' <span class="tag">Opcional</span>' : ''}</span></h3>
-    ${f.criterio ? `<p>${esc(f.criterio)}</p>` : ''}
-    <div class="thumbs">${thumbs(t, arr)}</div>
-    ${phBtns(t, done ? 'Otra foto' : 'Tomar foto')}</div></div>`;
 }
 function exHTML(s) {
   const t = 'ex:' + s.id;
@@ -340,13 +340,12 @@ function rRes() {
   const miss = [];
   cur.conv.forEach((w, i) => { for (const q of cur.preg) if (q.tipo !== 'texto' && !w.r[q.id]) miss.push([0, `Trabajador ${i + 1}: ${q.texto}`]); if (!(w.fotos || []).length) miss.push([0, `Trabajador ${i + 1}: foto con sus EPP`]); if (wAlert(w) && !(w.accion || '').trim()) miss.push([0, `Trabajador ${i + 1}: anotar la acción tomada`]); });
   st.forEach((x, i) => { if (x.k !== 's') return;
-    for (const it of x.s.items || []) if (!cur.r[it.id]?.e) miss.push([i, `${x.s.titulo}: ${it.texto}`]);
-    for (const f of x.s.fotos || []) if (f.obligatoria !== false && !(cur.f[f.id] || []).length) miss.push([i, `Foto: ${f.nombre}`]); });
+    for (const it of x.s.items || []) if (!it.soloFoto && !cur.r[it.id]?.e) miss.push([i, `${x.s.titulo}: ${it.texto}`]); });
   cur.h.forEach((h, i) => { if (!(h.accion || '').trim()) miss.push([st.length - 2, `H${i + 1}: falta la acción correctiva`]); });
   const n = cur.h.length, c = cur.h.filter(h => h.estado === 'cerrado').length;
   const mine = curMeta?.created_by === session.user.id;
   return `<h2 class="step-t">Resumen</h2>
-  <div class="prog" aria-label="Avance"><i style="width:${s.pct}%"></i></div><p class="mut" style="margin:0">${s.pct}% completo · ${s.itOk}/${s.it} respuestas · ${s.ptOk}/${s.pt} fotos obligatorias</p>
+  <div class="prog" aria-label="Avance"><i style="width:${s.pct}%"></i></div><p class="mut" style="margin:0">${s.pct}% completo · ${s.itOk}/${s.it} respuestas · ${s.ph} fotos</p>
   <div class="kpi"><div><b>${n}</b>Hallazgos</div><div><b>${c}</b>Cerrados</div><div><b>${n ? Math.round(c * 100 / n) : 100}%</b>Cierre</div></div>
   ${miss.length ? `<div class="card"><b>Falta completar (${miss.length})</b><ul class="miss">${miss.slice(0, 40).map(([i, t]) => `<li><button data-act="go" data-i="${i}">${esc(t)} ›</button></li>`).join('')}</ul></div>` : '<div class="card" style="border-color:var(--ok)"><b>Todo completo.</b> Lista para generar la presentación.</div>'}
   <label class="f" for="rf">Fecha</label><input class="t" type="date" id="rf" data-k="meta" data-fld="fecha" value="${esc(cur.fecha)}">
@@ -361,7 +360,7 @@ function rRes() {
 function repl(id, html) { const el = document.getElementById(id); if (el) el.outerHTML = html; }
 function rerenderTarget(t) {
   const [k, a] = t.split(':');
-  if (k === 'pt') { const { s, f } = secPoint(a); if (f) repl('pt-' + a, ptHTML(f, s.fotos.indexOf(f))); }
+  if (k === 'pt') { const { s, it } = secItem(a); if (it) repl('it-' + a, itemHTML(s, it)); }
   else if (k === 'ex') { const s = cur.p.secciones.find(s => s.id === a); if (s) repl('ex-' + a, exHTML(s)); }
   else if (k === 'hz') { const i = cur.h.findIndex(h => h.id === a); if (i >= 0) repl('hz-' + a, hzHTML(cur.h[i], i)); }
   else if (k === 'cv') { const i = cur.conv.findIndex(w => w.id === a); if (i >= 0) repl('cv-' + a, cvHTML(cur.conv[i], i)); }
@@ -371,7 +370,7 @@ function updChips() {
   if (V.n !== 'insp') return;
   const st = stepsOf(cur), bs = document.querySelectorAll('#steps button');
   st.forEach((x, i) => { const b = bs[i]; if (!b) return; const e = b.querySelector('i');
-    if (x.k === 's' || x.k === 'c') { const [o, t] = x.k === 's' ? secCount(x.s) : convCount(); if (e) e.textContent = o + '/' + t; b.classList.toggle('ok', !!t && o === t); }
+    if (x.k === 's' || x.k === 'c') { const [o, t, ph] = x.k === 's' ? secCount(x.s) : convCount(); if (e) e.textContent = t ? o + '/' + t : ph + ' fotos'; b.classList.toggle('ok', t ? o === t : ph > 0); }
     else if (x.k === 'h' && e) e.textContent = cur.h.length; });
 }
 function photoArr(t, create) {
@@ -427,7 +426,7 @@ async function addPhotos(t, files) {
         if (error) throw error;
         refs.set(id, data);
         if (t === 'portada') { cfg = { ...cfg, portada: id }; const r = await sb.from('gl_config').upsert({ id: 'general', data: cfg, updated_at: new Date().toISOString() }); if (r.error) throw r.error; toast('Imagen de portada actualizada.'); }
-        else { const [, si, fi] = t.split(':'); editP.secciones[+si].fotos[+fi].ref = id; editDirty = true; }
+        else { const [, si, ii] = t.split(':'); (editP.secciones[+si].items[+ii].refs ??= []).push(id); editDirty = true; }
       } else {
         const { b, w, h } = await compress(file);
         const path = `${curId}/${rid()}${rid()}.jpg`;
@@ -450,7 +449,7 @@ document.addEventListener('change', e => {
 /* ---------- PPT ---------- */
 let libP = null;
 function lib(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=4'); })(); }
+function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=5'); })(); }
 async function blobToData(b, max = 1400) {
   const bmp = await createImageBitmap(b);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
@@ -516,25 +515,25 @@ async function limpiarFotosAntiguas() {
 }
 
 /* ---------- lugares de trabajo ---------- */
-const mkIt = t => ({ id: rid(), texto: t });
+const mkC = (t, b = '', solo = false) => ({ id: rid(), texto: t, buscar: b, refs: [], ...(solo ? { soloFoto: true } : {}) });
 function plantilla() {
   return { nombre: '', subtitulo: 'Sanitarias – Ambientales – Orden', orden: lugares.size + 1, conv: { trabajadores: 1 },
     proposito: 'Esta inspección tiene como propósito verificar las condiciones de seguridad y liderazgo operacional en {postura}, asegurando el cumplimiento de estándares críticos y la prevención de riesgos en la operación diaria. Se evalúan tres áreas clave: condiciones ambientales, sanitarias y orden operacional.',
     secciones: [
-      { id: rid(), titulo: 'Condiciones ambientales', tipo: 'checklist', intro: '', items: ['Iluminación adecuada', 'Ventilación suficiente'].map(mkIt), fotos: [] },
-      { id: rid(), titulo: 'Condiciones sanitarias', tipo: 'checklist', intro: '', items: ['Servicios higiénicos operativos', 'Agua potable disponible', 'Lavamanos con jabón', 'Comedor habilitado (si aplica)'].map(mkIt), fotos: [] },
-      { id: rid(), titulo: 'Orden y tránsito', tipo: 'checklist', intro: 'El orden y tránsito adecuados son fundamentales para prevenir accidentes y mejorar la eficiencia operacional. El cumplimiento total en esta área refleja disciplina y compromiso con la seguridad.', items: ['Áreas limpias', 'Vías de tránsito despejadas', 'Sin obstáculos en el área de trabajo'].map(mkIt), fotos: [] },
-      { id: rid(), titulo: 'Verificación de Riesgos Críticos', tipo: 'riesgos', intro: 'Cuenta con ART y verificación de SDPC en el área de trabajo', items: [], fotos: [{ id: rid(), nombre: 'ART y verificación SDPC', criterio: 'Documento completo y firmado, que se lean los riesgos marcados.', ref: null, obligatoria: true }] },
-      { id: rid(), titulo: 'Evidencia fotográfica', tipo: 'checklist', intro: 'La evidencia fotográfica documenta visualmente el cumplimiento de los estándares de seguridad evaluados, proporcionando un registro verificable de las condiciones en sala.', items: [], fotos: [] }
+      { id: rid(), titulo: 'Condiciones ambientales', tipo: 'checklist', intro: '', items: [mkC('Iluminación adecuada'), mkC('Ventilación suficiente'), mkC('Orden y aseo del lugar de trabajo')] },
+      { id: rid(), titulo: 'Condiciones sanitarias', tipo: 'checklist', intro: '', items: [mkC('Servicios higiénicos operativos'), mkC('Agua potable disponible'), mkC('Lavamanos con jabón'), mkC('Comedor habilitado (si aplica)')] },
+      { id: rid(), titulo: 'Orden y tránsito', tipo: 'checklist', intro: 'El orden y tránsito adecuados son fundamentales para prevenir accidentes y mejorar la eficiencia operacional. El cumplimiento total en esta área refleja disciplina y compromiso con la seguridad.', items: [mkC('Áreas limpias'), mkC('Vías de tránsito despejadas'), mkC('Sin obstáculos en el área de trabajo')] },
+      { id: rid(), titulo: 'Verificación de Riesgos Críticos', tipo: 'riesgos', intro: 'Cuenta con ART y verificación de SDPC en el área de trabajo', items: [mkC('ART y verificación de SDPC', 'Documento completo y firmado, que se lean los riesgos marcados.', true)] },
+      { id: rid(), titulo: 'Evidencia fotográfica', tipo: 'checklist', intro: 'La evidencia fotográfica documenta visualmente el cumplimiento de los estándares de seguridad evaluados, proporcionando un registro verificable de las condiciones del lugar de trabajo.', items: [mkC('Información y señalética', '', true), mkC('Emergencia y extintores', '', true)] }
     ] };
 }
 function rLugares() {
   const ps = [...lugares.entries()].map(([id, p]) => ({ id, ...p }));
   const missing = Object.keys(window.SEED_REFS || {}).filter(id => refIds().includes(id) && !refs.has(id));
   shell('Lugares de trabajo', isAdmin() ? 'Configura cada lugar de trabajo' : 'Criterios unificados', true, `
-  ${isAdmin() && missing.length ? `<div class="card" style="border-color:var(--obs)"><b>Faltan ${missing.length} fotos de referencia</b><p class="mut" style="margin:4px 0 10px">Selecciona la PPT original de Caballo Muerto (GESTION_DE_LIDERAZGO - Caballo muerto 14-11-2026.pptx) y la app saca de ahí las fotos de referencia y la imagen de portada.</p><button class="btn sm" data-act="impref">Importar desde la PPT</button><p class="mut" id="impmsg" style="margin:8px 0 0"></p></div>` : ''}
-  ${ps.length ? ps.map(p => { const nf = (p.secciones || []).reduce((a, s) => a + (s.fotos || []).length, 0), rf = (p.secciones || []).filter(s => s.tipo === 'riesgos').reduce((a, s) => a + (s.items || []).length, 0);
-    return `<div class="card"><b style="font-size:18px">${esc(p.nombre)}</b><br><span class="mut">${(p.secciones || []).length} secciones · ${nf} puntos de foto · ${rf} RF · ${p.conv?.trabajadores || 1} en conversatorio</span>
+  ${isAdmin() && missing.length ? `<div class="card" style="border-color:var(--obs)"><b>Caballo Muerto: faltan ${missing.length} fotos de ejemplo</b><p class="mut" style="margin:4px 0 10px">Atajo opcional: si tienes la PPT original de Caballo Muerto (14-11-2026), selecciónala y se cargan solas todas sus fotos de ejemplo y la portada. Para cualquier otra PPT usa <b>Editar → Importar fotos desde una PPT</b>.</p><button class="btn sm g" data-act="impref">Cargar PPT original de Caballo Muerto</button><p class="mut" id="impmsg" style="margin:8px 0 0"></p></div>` : ''}
+  ${ps.length ? ps.map(p => { const nf = (p.secciones || []).reduce((a, s) => a + (s.items || []).length, 0), rf = (p.secciones || []).filter(s => s.tipo === 'riesgos').reduce((a, s) => a + (s.items || []).filter(x => !x.soloFoto).length, 0);
+    return `<div class="card"><b style="font-size:18px">${esc(p.nombre)}</b><br><span class="mut">${(p.secciones || []).length} secciones · ${nf} criterios · ${rf} RF · ${p.conv?.trabajadores || 1} en conversatorio</span>
     <div class="row" style="margin-top:10px"><button class="btn sm" data-act="pedit" data-id="${esc(p.id)}">${isAdmin() ? 'Editar' : 'Ver criterios'}</button>${isAdmin() ? `<button class="btn sm g" data-act="pdup" data-id="${esc(p.id)}">Duplicar</button>` : ''}</div></div>`; }).join('') : '<div class="empty">No hay lugares de trabajo todavía.</div>'}
   ${isAdmin() ? `<button class="btn y full" data-act="pnew" style="margin-top:8px">Nuevo lugar de trabajo</button>
   <div class="sec-h"><h2>Conversatorio</h2></div>
@@ -552,23 +551,24 @@ function rEdit() {
   <label class="f">Subtítulo de portada</label><input class="t" data-e="subtitulo" value="${esc(p.subtitulo)}" ${D}>
   <label class="f">Propósito (portada)</label><textarea class="t" data-e="proposito" ${D}>${esc(p.proposito)}</textarea>
   ${ro ? '' : '<p class="mut" style="margin:4px 0 0">{postura} se reemplaza por el nombre.</p>'}
-  ${ro ? '' : `<div class="card" style="margin-top:14px"><b>Fotos de referencia desde una PPT</b><p class="mut" style="margin:4px 0 10px">Elige una PPT de Gestión de Liderazgo de este lugar: la app te muestra todas sus fotos y tú eliges cuál va en cada punto (o creas puntos nuevos).</p><button class="btn sm" data-act="pptimp">Importar fotos desde una PPT</button><p class="mut" id="impmsg2" style="margin:8px 0 0">${esc(impBusy)}</p></div>`}
+  ${ro ? '' : `<div class="card" style="margin-top:14px"><b>Fotos de referencia desde una PPT</b><p class="mut" style="margin:4px 0 10px">Elige una PPT de Gestión de Liderazgo de este lugar: la app te muestra todas sus fotos y tú eliges en qué criterio va cada una como ejemplo (o creas criterios nuevos).</p><button class="btn sm" data-act="pptimp">Importar fotos desde una PPT</button><p class="mut" id="impmsg2" style="margin:8px 0 0">${esc(impBusy)}</p></div>`}
   <label class="f">Trabajadores en el conversatorio</label><input class="t" type="number" min="1" max="10" data-e="conv.trabajadores" value="${esc(p.conv?.trabajadores || 1)}" ${D} style="max-width:120px">
   <div class="sec-h"><h2>Secciones</h2><span class="mut">En el orden de la PPT</span></div>
-  ${p.secciones.map((s, si) => `<details class="sec" ${s._open ? 'open' : ''} data-si="${si}"><summary>${esc(s.titulo || 'Sin título')}<span class="mut" style="font-weight:400">${(s.items || []).length} ítems · ${(s.fotos || []).length} fotos</span></summary><div class="in">
+  ${p.secciones.map((s, si) => `<details class="sec" ${s._open ? 'open' : ''} data-si="${si}"><summary>${esc(s.titulo || 'Sin título')}<span class="mut" style="font-weight:400">${(s.items || []).length} criterios</span></summary><div class="in">
     ${mini('secciones.' + si)}
     <label class="f">Título</label><input class="t" data-e="secciones.${si}.titulo" value="${esc(s.titulo)}" ${D}>
     <label class="f">Tipo</label><select class="t" data-e="secciones.${si}.tipo" ${D}><option value="checklist" ${s.tipo !== 'riesgos' ? 'selected' : ''}>Checklist (Cumple / Observación / No cumple)</option><option value="riesgos" ${s.tipo === 'riesgos' ? 'selected' : ''}>Riesgos críticos (ART identifica / no identifica)</option></select>
     <label class="f">Texto de la sección</label><textarea class="t" data-e="secciones.${si}.intro" ${D}>${esc(s.intro)}</textarea>
-    <label class="f">${s.tipo === 'riesgos' ? 'Riesgos críticos (RF) que aplican' : 'Ítems del checklist'}</label>
-    ${(s.items || []).map((x, ii) => `<div class="li"><input class="t" ${s.tipo === 'riesgos' ? 'list="rfs"' : ''} data-e="secciones.${si}.items.${ii}.texto" value="${esc(x.texto)}" ${D}>${mini('secciones.' + si + '.items.' + ii)}</div>`).join('') || '<p class="mut">Sin ítems: solo fotos.</p>'}
-    ${ro ? '' : `<button class="btn sm l" data-act="eadd" data-p="secciones.${si}.items">${s.tipo === 'riesgos' ? 'Agregar RF' : 'Agregar ítem'}</button>`}
-    <label class="f" style="margin-top:16px">Puntos de foto</label>
-    ${(s.fotos || []).map((f, fi) => { const rs = refSrc(f.ref); return `<div class="ptE"><div>${rs ? `<button class="ref" data-act="ver" data-src="${esc(rs)}" style="background:url('${esc(rs)}') center/cover" aria-label="Ver referencia"></button>` : '<div class="ref none">Sin referencia</div>'}${ro ? '' : `<div class="thumbs" style="margin:4px 0 0">${thumbs('ref:' + si + ':' + fi, [])}</div><button class="btn sm g full" style="margin-top:4px;padding:4px;font-size:13px" data-act="gal" data-t="ref:${si}:${fi}">${f.ref ? 'Cambiar' : 'Subir'}</button>`}</div>
-      <div><input class="t" data-e="secciones.${si}.fotos.${fi}.nombre" value="${esc(f.nombre)}" placeholder="Qué fotografiar" ${D}>
-      <textarea class="t" style="margin-top:6px;min-height:56px" data-e="secciones.${si}.fotos.${fi}.criterio" placeholder="Criterio: qué debe verse en la foto" ${D}>${esc(f.criterio)}</textarea>
-      ${ro ? (f.obligatoria === false ? '<span class="tag">Opcional</span>' : '') : `<label class="chk"><input type="checkbox" data-e="secciones.${si}.fotos.${fi}.obligatoria" ${f.obligatoria !== false ? 'checked' : ''}> Obligatoria</label>${mini('secciones.' + si + '.fotos.' + fi)}`}</div></div>`; }).join('') || '<p class="mut">Sin puntos de foto.</p>'}
-    ${ro ? '' : `<button class="btn sm l" data-act="eadd" data-p="secciones.${si}.fotos">Agregar punto de foto</button>`}
+    <label class="f">Criterios</label>
+    ${(s.items || []).map((x, ii) => { const P = 'secciones.' + si + '.items.' + ii; return `<div class="ptE" style="grid-template-columns:minmax(0,1fr)">
+      <div class="row"><input class="t grow" ${s.tipo === 'riesgos' && !x.soloFoto ? 'list="rfs"' : ''} data-e="${P}.texto" value="${esc(x.texto)}" placeholder="${s.tipo === 'riesgos' ? 'Ej: RF-02 Trabajos en altura' : 'Ej: Orden y aseo del lugar de trabajo'}" ${D}>${mini(P)}</div>
+      <textarea class="t" style="min-height:56px" data-e="${P}.buscar" placeholder="Qué buscar / cómo debe verse" ${D}>${esc(x.buscar)}</textarea>
+      ${ro ? (x.soloFoto ? '<span class="tag">Solo fotos</span>' : '') : `<label class="chk"><input type="checkbox" data-e="${P}.soloFoto" ${x.soloFoto ? 'checked' : ''}> Solo fotos (sin evaluar ${s.tipo === 'riesgos' ? 'ART' : 'Cumple / No cumple'})</label>`}
+      <div class="mut" style="font-size:12px;margin:6px 0 4px">Ejemplos de referencia (${(x.refs || []).length})</div>
+      <div class="refrow">${(x.refs || []).map(r => { const rs = refSrc(r); return `<div class="th" style="width:64px;height:86px"><img src="${esc(rs)}" alt="Ejemplo" data-act="ver" data-src="${esc(rs)}">${ro ? '' : `<button class="x" aria-label="Quitar ejemplo" data-act="erefdel" data-p="${P}" data-r="${esc(r)}">×</button>`}</div>`; }).join('')}${ro ? '' : thumbs('ref:' + si + ':' + ii, [])}</div>
+      ${ro ? '' : `<button class="btn sm g" data-act="gal" data-t="ref:${si}:${ii}">${IGAL}Agregar ejemplo</button>`}
+    </div>`; }).join('') || '<p class="mut">Sin criterios.</p>'}
+    ${ro ? '' : `<button class="btn sm l" data-act="eadd" data-p="secciones.${si}.items">${s.tipo === 'riesgos' ? 'Agregar RF o criterio' : 'Agregar criterio'}</button>`}
   </div></details>`).join('')}
   ${ro ? '' : `<button class="btn l full" data-act="eaddsec">Agregar sección</button>
   <div style="display:grid;gap:10px;margin-top:20px"><button class="btn y full" data-act="esave">Guardar lugar de trabajo</button>${editId ? '<button class="btn r full" data-act="edelp">Eliminar lugar de trabajo</button>' : ''}</div>`}
@@ -643,13 +643,13 @@ async function leerPptFotos(file) {
 function impLabel(d) {
   if (!d) return '';
   if (d === 'portada') return 'Portada de la PPT';
-  if (d.startsWith('new:')) { const s = editP.secciones[+d.slice(4)]; return 'Nuevo punto · ' + (s?.titulo || ''); }
-  const [si, fi] = d.split(':').map(Number); return editP.secciones[si]?.fotos[fi]?.nombre || 'Punto';
+  if (d.startsWith('new:')) { const s = editP.secciones[+d.slice(4)]; return 'Nuevo criterio · ' + (s?.titulo || ''); }
+  const [si, ii] = d.split(':').map(Number); return editP.secciones[si]?.items[ii]?.texto || 'Criterio';
 }
 function rImp() {
   const n = impAssign.size;
   shell('Fotos de la PPT', `${impImgs.length} fotos · ${n} asignadas`, false, `
-  <p class="info">Toca una foto y elige el punto donde va como referencia. También puedes crear un punto nuevo en cualquier sección.</p>
+  <p class="info">Toca una foto y elige el criterio donde va como ejemplo. Un criterio puede tener varios ejemplos. También puedes crear un criterio nuevo.</p>
   <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
   ${impImgs.map(im => { const d = impAssign.get(im.key); return `<button data-act="impsel" data-k="${esc(im.key)}" style="padding:0;border:${d ? '3px solid var(--ok)' : '1px solid var(--line)'};border-radius:10px;overflow:hidden;background:var(--card);text-align:left">
     <img src="${esc(im.prev)}" alt="Foto de la lámina ${im.slide}" style="width:100%;aspect-ratio:3/4;object-fit:cover;display:block">
@@ -660,13 +660,12 @@ function rImp() {
 function rImpSheet() {
   const im = impImgs.find(x => x.key === impSel); if (!im) return;
   const cur0 = impAssign.get(impSel);
-  const used = new Map([...impAssign].map(([k, v]) => [v, k]));
   $('#ovl').innerHTML = `<div class="sheet" data-act="impbg"><div class="dlg" style="max-height:80vh;overflow:auto">
     <div class="row" style="align-items:flex-start"><img src="${esc(im.prev)}" alt="" style="width:64px;height:84px;object-fit:cover;border-radius:8px"><div class="grow"><h3 style="margin:0">¿Dónde va esta foto?</h3><span class="mut">Lámina ${im.slide}</span></div></div>
     <button class="pick ${cur0 === 'portada' ? 'on' : ''}" style="margin:14px 0 0;padding:10px 12px" data-act="impto" data-d="portada">Usar como imagen de portada<br><span class="mut" style="font-size:13px">Franja derecha de la portada, con los logos (sirve para todos los lugares)</span></button>
     ${editP.secciones.map((s, si) => `<div style="margin-top:14px"><b>${esc(s.titulo)}</b>
-      ${(s.fotos || []).map((f, fi) => { const d = si + ':' + fi, on = cur0 === d, other = used.has(d) && used.get(d) !== impSel; return `<button class="pick ${on ? 'on' : ''}" style="margin:6px 0 0;padding:10px 12px" data-act="impto" data-d="${d}">${esc(f.nombre || 'Sin nombre')}<br><span class="mut" style="font-size:13px">${other ? 'Ya tiene otra foto asignada (se reemplaza)' : f.ref ? 'Tiene referencia (se reemplaza)' : 'Sin referencia'}</span></button>`; }).join('')}
-      <button class="btn sm l" style="margin-top:6px" data-act="impto" data-d="new:${si}">+ Nuevo punto en esta sección</button></div>`).join('')}
+      ${(s.items || []).map((x, ii) => { const d = si + ':' + ii, on = cur0 === d, n = (x.refs || []).length + [...impAssign.values()].filter(v => v === d && v !== cur0).length; return `<button class="pick ${on ? 'on' : ''}" style="margin:6px 0 0;padding:10px 12px" data-act="impto" data-d="${d}">${esc(x.texto || 'Sin nombre')}<br><span class="mut" style="font-size:13px">${n ? n + (n === 1 ? ' ejemplo' : ' ejemplos') + ' (se agrega otro)' : 'Sin ejemplos'}</span></button>`; }).join('')}
+      <button class="btn sm l" style="margin-top:6px" data-act="impto" data-d="new:${si}">+ Nuevo criterio en esta sección</button></div>`).join('')}
     <div class="row" style="margin-top:16px">${cur0 ? '<button class="btn r sm" data-act="impto" data-d="none">Quitar asignación</button>' : ''}<button class="btn g sm" data-act="impclose">Cerrar</button></div>
   </div></div>`;
 }
@@ -683,11 +682,12 @@ async function aplicarImport() {
       if (error) throw error;
       refs.set(id, data);
       if (d === 'portada') { const r = await sb.from('gl_config').upsert({ id: 'general', data: { ...cfg, portada: id }, updated_at: new Date().toISOString() }); if (r.error) throw r.error; cfg = { ...cfg, portada: id }; }
-      else if (d.startsWith('new:')) { const s = editP.secciones[+d.slice(4)]; (s.fotos ??= []).push({ id: rid(), nombre: 'Punto nuevo (lámina ' + (impImgs.find(x => x.key === key)?.slide || '') + ')', criterio: '', ref: id, obligatoria: true }); s._open = true; }
-      else { const [si, fi] = d.split(':').map(Number); editP.secciones[si].fotos[fi].ref = id; editP.secciones[si]._open = true; }
+      else if (d.startsWith('new:')) { const s = editP.secciones[+d.slice(4)], sl = impImgs.find(x => x.key === key)?.slide || ''; let it = (s.items || []).find(x => x._imp === sl); if (!it) { it = { id: rid(), texto: 'Nuevo criterio (lámina ' + sl + ')', buscar: '', refs: [], _imp: sl }; (s.items ??= []).push(it); } it.refs.push(id); s._open = true; }
+      else { const [si, ii] = d.split(':').map(Number); (editP.secciones[si].items[ii].refs ??= []).push(id); editP.secciones[si]._open = true; }
       ok++;
     } catch (e) { toast('No se pudo guardar una foto' + (e?.message ? ': ' + e.message : '.')); }
   }
+  editP.secciones.forEach(s => (s.items || []).forEach(x => delete x._imp));
   impZip = null; impImgs = []; impAssign.clear(); editDirty = true;
   V = { n: 'pedit' }; render(); scrollTo(0, 0);
   toast(`Se asignaron ${ok} fotos. Revisa nombres y criterios, y toca "Guardar lugar de trabajo".`, 6000);
@@ -725,10 +725,10 @@ async function go(n, extra) {
 async function openInsp(id) {
   const { data, error } = await sb.from('gl_inspecciones').select('*').eq('id', id).single();
   if (error || !data) return toast('No se pudo abrir la inspección.');
-  cur = data.data; curId = id; curMeta = { created_by: data.created_by, fotos_borradas: data.fotos_borradas, ppt_at: data.ppt_at };
+  cur = data.data; normP(cur.p); curId = id; curMeta = { created_by: data.created_by, fotos_borradas: data.fotos_borradas, ppt_at: data.ppt_at };
   cur.r ??= {}; cur.f ??= {}; cur.x ??= {}; cur.h ??= []; cur.conv ??= [{ id: rid(), cargo: '', r: {}, accion: '', fotos: [] }]; cur.preg ??= clone(cfg.preguntas || []); cur.fotoT ??= clone(cfg.fotoTrabajador || {});
   cur.fecha = data.fecha; cur.inspectores = data.inspectores; cur.estado = data.estado;
-  await loadRefs((cur.p.secciones || []).flatMap(s => (s.fotos || []).map(f => f.ref)).filter(Boolean));
+  await loadRefs((cur.p.secciones || []).flatMap(s => (s.items || []).flatMap(x => x.refs || [])));
   await signPaths(inspPaths(cur));
   step = 0; dirty = false; V = { n: 'insp' }; render(); scrollTo(0, 0);
 }
@@ -773,7 +773,7 @@ document.addEventListener('click', async e => {
     if (a === 'impto') {
       const k = impSel, d = b.dataset.d; $('#ovl').innerHTML = '';
       if (d === 'none') impAssign.delete(k);
-      else { for (const [kk, v] of impAssign) if (v === d && !d.startsWith('new:')) impAssign.delete(kk); impAssign.set(k, d); }
+      else impAssign.set(k, d);
       impSel = null; const y = scrollY; render(); return scrollTo(0, y);
     }
     if (a === 'impbg' && e.target !== b) return;
@@ -840,13 +840,14 @@ document.addEventListener('click', async e => {
   }
 
   if (a === 'pedit') { editId = b.dataset.id; editP = clone(lugares.get(editId)); editP.conv ??= { trabajadores: 1 }; editDirty = false; return go('pedit'); }
-  if (a === 'pdup') { editId = null; editP = clone(lugares.get(b.dataset.id)); editP.nombre += ' (copia)'; editP.orden = lugares.size + 1; editP.secciones.forEach(s => { s.id = rid(); (s.items || []).forEach(x => x.id = rid()); (s.fotos || []).forEach(f => f.id = rid()); }); editDirty = true; return go('pedit'); }
+  if (a === 'pdup') { editId = null; editP = clone(lugares.get(b.dataset.id)); editP.nombre += ' (copia)'; editP.orden = lugares.size + 1; editP.secciones.forEach(s => { s.id = rid(); (s.items || []).forEach(x => x.id = rid()); }); editDirty = true; return go('pedit'); }
   if (a === 'pnew') { editId = null; editP = plantilla(); editDirty = true; return go('pedit'); }
   if (a === 'preg') { editQ = { preguntas: clone(cfg.preguntas || []), fotoTrabajador: clone(cfg.fotoTrabajador || {}) }; qDirty = false; return go('preg'); }
   if (V.n === 'pedit' && isAdmin()) {
     keepOpen();
-    if (a === 'eadd') { const arr = pathGet(editP, b.dataset.p); arr.push(b.dataset.p.endsWith('items') ? { id: rid(), texto: '' } : { id: rid(), nombre: '', criterio: '', ref: null, obligatoria: true }); editDirty = true; return reEdit(); }
-    if (a === 'eaddsec') { editP.secciones.push({ id: rid(), titulo: 'Nueva sección', tipo: 'checklist', intro: '', items: [], fotos: [], _open: true }); editDirty = true; return reEdit(); }
+    if (a === 'eadd') { const arr = pathGet(editP, b.dataset.p); arr.push({ id: rid(), texto: '', buscar: '', refs: [] }); editDirty = true; return reEdit(); }
+    if (a === 'erefdel') { const it = pathGet(editP, b.dataset.p); it.refs = (it.refs || []).filter(r => r !== b.dataset.r); editDirty = true; return reEdit(); }
+    if (a === 'eaddsec') { editP.secciones.push({ id: rid(), titulo: 'Nueva sección', tipo: 'checklist', intro: '', items: [], _open: true }); editDirty = true; return reEdit(); }
     if (a === 'eup' || a === 'edn' || a === 'edel') {
       const ks = b.dataset.p.split('.'), i = +ks.pop(), arr = pathGet(editP, ks.join('.'));
       if (a === 'edel') { if (!(await ask('¿Eliminar este elemento?', 'Eliminar', true))) return; arr.splice(i, 1); }

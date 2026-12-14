@@ -94,8 +94,8 @@
     // ---------- estadísticas ----------
     const secStats = (P.secciones || []).map(sec => {
       const cnt = { c: 0, o: 0, n: 0, na: 0, si: 0, no: 0, none: 0 };
-      for (const it of sec.items || []) cnt[(R[it.id] || {}).e || 'none']++;
-      let fotos = 0; for (const pt of sec.fotos || []) fotos += (F[pt.id] || []).length; fotos += (X[sec.id] || []).length;
+      for (const it of sec.items || []) if (!it.soloFoto) cnt[(R[it.id] || {}).e || 'none']++;
+      let fotos = 0; for (const it of sec.items || []) fotos += (F[it.id] || []).length; for (const pt of sec.fotos || []) fotos += (F[pt.id] || []).length; fotos += (X[sec.id] || []).length;
       return { sec, cnt, fotos };
     });
     const tot = secStats.filter(x => x.sec.tipo !== 'riesgos').reduce((a, x) => { a.c += x.cnt.c; a.o += x.cnt.o; a.n += x.cnt.n; return a; }, { c: 0, o: 0, n: 0 });
@@ -151,7 +151,7 @@
       s.addText(`${evals} ítems evaluados`, { x: 0.55, y: 4.2, w: 2.7, h: 0.25, fontFace: FB, fontSize: 8.5, color: LBLUE, margin: 0 });
       // por sección
       s.addText('CUMPLIMIENTO POR ÁREA', { x: 3.65, y: 1.08, w: 3.5, h: 0.25, fontFace: FB, fontSize: 8, bold: true, color: NAVY, margin: 0, charSpacing: 1 });
-      const rowsS = secStats.filter(x => x.sec.tipo !== 'riesgos' && (x.sec.items || []).length);
+      const rowsS = secStats.filter(x => x.sec.tipo !== 'riesgos' && (x.sec.items || []).some(i => !i.soloFoto));
       rowsS.forEach((x, i) => {
         const y = 1.4 + i * 0.5, ev = x.cnt.c + x.cnt.o + x.cnt.n, pc = ev ? Math.round(x.cnt.c * 100 / ev) : null;
         s.addText(x.sec.titulo, { x: 3.65, y, w: 4.0, h: 0.22, fontFace: FB, fontSize: 9.5, bold: true, color: INK, margin: 0 });
@@ -211,8 +211,9 @@
 
     // ---------- Secciones ----------
     for (const x of secStats) {
-      const sec = x.sec, items = sec.items || [], riesgos = sec.tipo === 'riesgos';
+      const sec = x.sec, items = (sec.items || []).filter(i => !i.soloFoto), riesgos = sec.tipo === 'riesgos';
       const photos = [];
+      for (const it of sec.items || []) for (const o of F[it.id] || []) { const q = ph(o, it.texto); if (q) photos.push(q); }
       for (const pt of sec.fotos || []) for (const o of F[pt.id] || []) { const q = ph(o, pt.nombre); if (q) photos.push(q); }
       for (const o of X[sec.id] || []) { const q = ph(o, 'Foto adicional'); if (q) photos.push(q); }
       if (!items.length && !photos.length) continue;
