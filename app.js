@@ -30,6 +30,7 @@ const pend = {};              // destino -> [{tmp,url}]
 const urls = new Map();       // ruta de foto -> URL firmada / local
 let editP = null, editId = null, editDirty = false, editQ = null, qDirty = false;
 let photoTarget = null, newSel = null;
+let pptMode = 'seed', impZip = null, impImgs = [], impAssign = new Map(), impSel = null, impBusy = '';
 
 const isAdmin = () => profile?.rol === 'administrador';
 const allowed = () => ['administrador', 'supervisor'].includes(profile?.rol);
@@ -151,6 +152,7 @@ function render() {
   if (n === 'pedit') return rEdit();
   if (n === 'preg') return rPreg();
   if (n === 'pw') return rPw();
+  if (n === 'pimp') return rImp();
 }
 function stats(d) {
   let it = 0, itOk = 0, pt = 0, ptOk = 0;
@@ -442,7 +444,7 @@ async function addPhotos(t, files) {
 }
 document.addEventListener('change', e => {
   if (e.target.id === 'cam' || e.target.id === 'gal') { const f = [...e.target.files]; e.target.value = ''; if (f.length && photoTarget) addPhotos(photoTarget, f); }
-  if (e.target.id === 'pptin') { const f = e.target.files[0]; e.target.value = ''; if (f) importarRefs(f); }
+  if (e.target.id === 'pptin') { const f = e.target.files[0]; e.target.value = ''; if (f) { if (pptMode === 'edit') leerPptFotos(f); else importarRefs(f); } }
 });
 
 /* ---------- PPT ---------- */
@@ -550,6 +552,7 @@ function rEdit() {
   <label class="f">Subtítulo de portada</label><input class="t" data-e="subtitulo" value="${esc(p.subtitulo)}" ${D}>
   <label class="f">Propósito (portada)</label><textarea class="t" data-e="proposito" ${D}>${esc(p.proposito)}</textarea>
   ${ro ? '' : '<p class="mut" style="margin:4px 0 0">{postura} se reemplaza por el nombre.</p>'}
+  ${ro ? '' : `<div class="card" style="margin-top:14px"><b>Fotos de referencia desde una PPT</b><p class="mut" style="margin:4px 0 10px">Elige una PPT de Gestión de Liderazgo de este lugar: la app te muestra todas sus fotos y tú eliges cuál va en cada punto (o creas puntos nuevos).</p><button class="btn sm" data-act="pptimp">Importar fotos desde una PPT</button><p class="mut" id="impmsg2" style="margin:8px 0 0">${esc(impBusy)}</p></div>`}
   <label class="f">Trabajadores en el conversatorio</label><input class="t" type="number" min="1" max="10" data-e="conv.trabajadores" value="${esc(p.conv?.trabajadores || 1)}" ${D} style="max-width:120px">
   <div class="sec-h"><h2>Secciones</h2><span class="mut">En el orden de la PPT</span></div>
   ${p.secciones.map((s, si) => `<details class="sec" ${s._open ? 'open' : ''} data-si="${si}"><summary>${esc(s.titulo || 'Sin título')}<span class="mut" style="font-weight:400">${(s.items || []).length} ítems · ${(s.fotos || []).length} fotos</span></summary><div class="in">
@@ -608,6 +611,87 @@ function pathSet(o, p, v) { const ks = p.split('.'); const last = ks.pop(); cons
 function keepOpen() { document.querySelectorAll('details.sec').forEach(d => { const s = editP?.secciones[+d.dataset.si]; if (s) s._open = d.open; }); }
 function reEdit() { if (!['pedit', 'lugares'].includes(V.n)) return; if (V.n === 'pedit') keepOpen(); const y = scrollY; render(); scrollTo(0, y); }
 function cleanP(p) { const c = clone(p); c.secciones.forEach(s => delete s._open); delete c.orden; delete c.nombre; return c; }
+
+/* importar fotos desde cualquier PPT y asignarlas a puntos */
+async function leerPptFotos(file) {
+  const say = t => { impBusy = t; const m = $('#impmsg2'); if (m) m.textContent = t; };
+  try {
+    say('Leyendo la PPT…');
+    if (!window.JSZip) await lib('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+    const zip = await window.JSZip.loadAsync(file);
+    const slides = Object.keys(zip.files).map(n => n.match(/^ppt\/slides\/slide(\d+)\.xml$/)).filter(Boolean).map(m => +m[1]).sort((a, b) => a - b);
+    const order = [], seen = new Set();
+    for (const n of slides) {
+      const rel = zip.file(`ppt/slides/_rels/slide${n}.xml.rels`); if (!rel) continue;
+      const xml = await rel.async('string');
+      for (const m of xml.matchAll(/Target="\.\.\/media\/([^"]+)"/g)) { const path = 'ppt/media/' + m[1]; if (!seen.has(path)) { seen.add(path); order.push({ path, slide: n }); } }
+    }
+    const imgs = order.filter(o => /\.(jpe?g|png|webp|gif)$/i.test(o.path));
+    impImgs = []; impAssign.clear(); impZip = zip;
+    let k = 0;
+    for (const o of imgs) {
+      say(`Preparando fotos ${++k} de ${imgs.length}…`);
+      const bytes = await zip.file(o.path).async('uint8array');
+      if (bytes.length < 12000) continue; // íconos y logos pequeños
+      try { const { c } = await compress(new Blob([bytes]), 360, 0.6); impImgs.push({ key: o.path, slide: o.slide, prev: c.toDataURL('image/jpeg', 0.6) }); } catch {}
+    }
+    say('');
+    if (!impImgs.length) return toast('No se encontraron fotos en esa PPT.');
+    V = { n: 'pimp' }; render(); scrollTo(0, 0);
+  } catch (e) { say('No se pudo leer el archivo' + (e?.message ? ': ' + e.message : '.')); }
+}
+function impLabel(d) {
+  if (!d) return '';
+  if (d === 'portada') return 'Portada de la PPT';
+  if (d.startsWith('new:')) { const s = editP.secciones[+d.slice(4)]; return 'Nuevo punto · ' + (s?.titulo || ''); }
+  const [si, fi] = d.split(':').map(Number); return editP.secciones[si]?.fotos[fi]?.nombre || 'Punto';
+}
+function rImp() {
+  const n = impAssign.size;
+  shell('Fotos de la PPT', `${impImgs.length} fotos · ${n} asignadas`, false, `
+  <p class="info">Toca una foto y elige el punto donde va como referencia. También puedes crear un punto nuevo en cualquier sección.</p>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+  ${impImgs.map(im => { const d = impAssign.get(im.key); return `<button data-act="impsel" data-k="${esc(im.key)}" style="padding:0;border:${d ? '3px solid var(--ok)' : '1px solid var(--line)'};border-radius:10px;overflow:hidden;background:var(--card);text-align:left">
+    <img src="${esc(im.prev)}" alt="Foto de la lámina ${im.slide}" style="width:100%;aspect-ratio:3/4;object-fit:cover;display:block">
+    <span style="display:block;padding:4px 6px;font-size:12px;line-height:1.25">${d ? '<b>' + esc(impLabel(d)) + '</b>' : '<span class="mut" style="font-size:12px">Lámina ' + im.slide + '</span>'}</span></button>`; }).join('')}
+  </div>
+  <div class="nav"><button class="btn g" data-act="impcancel">Cancelar</button><button class="btn y" data-act="impapply" ${n ? '' : 'disabled'}>Aplicar (${n})</button></div>`);
+}
+function rImpSheet() {
+  const im = impImgs.find(x => x.key === impSel); if (!im) return;
+  const cur0 = impAssign.get(impSel);
+  const used = new Map([...impAssign].map(([k, v]) => [v, k]));
+  $('#ovl').innerHTML = `<div class="sheet" data-act="impbg"><div class="dlg" style="max-height:80vh;overflow:auto">
+    <div class="row" style="align-items:flex-start"><img src="${esc(im.prev)}" alt="" style="width:64px;height:84px;object-fit:cover;border-radius:8px"><div class="grow"><h3 style="margin:0">¿Dónde va esta foto?</h3><span class="mut">Lámina ${im.slide}</span></div></div>
+    <button class="pick ${cur0 === 'portada' ? 'on' : ''}" style="margin:14px 0 0;padding:10px 12px" data-act="impto" data-d="portada">Usar como imagen de portada<br><span class="mut" style="font-size:13px">Franja derecha de la portada, con los logos (sirve para todos los lugares)</span></button>
+    ${editP.secciones.map((s, si) => `<div style="margin-top:14px"><b>${esc(s.titulo)}</b>
+      ${(s.fotos || []).map((f, fi) => { const d = si + ':' + fi, on = cur0 === d, other = used.has(d) && used.get(d) !== impSel; return `<button class="pick ${on ? 'on' : ''}" style="margin:6px 0 0;padding:10px 12px" data-act="impto" data-d="${d}">${esc(f.nombre || 'Sin nombre')}<br><span class="mut" style="font-size:13px">${other ? 'Ya tiene otra foto asignada (se reemplaza)' : f.ref ? 'Tiene referencia (se reemplaza)' : 'Sin referencia'}</span></button>`; }).join('')}
+      <button class="btn sm l" style="margin-top:6px" data-act="impto" data-d="new:${si}">+ Nuevo punto en esta sección</button></div>`).join('')}
+    <div class="row" style="margin-top:16px">${cur0 ? '<button class="btn r sm" data-act="impto" data-d="none">Quitar asignación</button>' : ''}<button class="btn g sm" data-act="impclose">Cerrar</button></div>
+  </div></div>`;
+}
+async function aplicarImport() {
+  const btn = document.querySelector('[data-act="impapply"]'); if (btn) btn.disabled = true;
+  let k = 0, ok = 0; const tot = impAssign.size;
+  for (const [key, d] of impAssign) {
+    const sub = $('#ttl small'); if (sub) sub.textContent = `Guardando ${++k} de ${tot}…`;
+    try {
+      const bytes = await impZip.file(key).async('uint8array');
+      const { c } = await compress(new Blob([bytes]), 900, 0.72);
+      const data = c.toDataURL('image/jpeg', 0.72), id = 'r-' + rid() + rid();
+      const { error } = await sb.from('gl_refs').insert({ id, data });
+      if (error) throw error;
+      refs.set(id, data);
+      if (d === 'portada') { const r = await sb.from('gl_config').upsert({ id: 'general', data: { ...cfg, portada: id }, updated_at: new Date().toISOString() }); if (r.error) throw r.error; cfg = { ...cfg, portada: id }; }
+      else if (d.startsWith('new:')) { const s = editP.secciones[+d.slice(4)]; (s.fotos ??= []).push({ id: rid(), nombre: 'Punto nuevo (lámina ' + (impImgs.find(x => x.key === key)?.slide || '') + ')', criterio: '', ref: id, obligatoria: true }); s._open = true; }
+      else { const [si, fi] = d.split(':').map(Number); editP.secciones[si].fotos[fi].ref = id; editP.secciones[si]._open = true; }
+      ok++;
+    } catch (e) { toast('No se pudo guardar una foto' + (e?.message ? ': ' + e.message : '.')); }
+  }
+  impZip = null; impImgs = []; impAssign.clear(); editDirty = true;
+  V = { n: 'pedit' }; render(); scrollTo(0, 0);
+  toast(`Se asignaron ${ok} fotos. Revisa nombres y criterios, y toca "Guardar lugar de trabajo".`, 6000);
+}
 
 /* importar fotos de referencia desde la PPT original */
 async function importarRefs(file) {
@@ -682,7 +766,21 @@ document.addEventListener('click', async e => {
   if (a === 'open') return openInsp(b.dataset.id);
   if (a === 'ver') return viewer(b.dataset.src);
   if (a === 'cam' || a === 'gal') { photoTarget = b.dataset.t; return (a === 'cam' ? $('#cam') : $('#gal')).click(); }
-  if (a === 'impref') return $('#pptin').click();
+  if (a === 'impref') { pptMode = 'seed'; return $('#pptin').click(); }
+  if (a === 'pptimp') { pptMode = 'edit'; keepOpen(); return $('#pptin').click(); }
+  if (V.n === 'pimp') {
+    if (a === 'impsel') { impSel = b.dataset.k; return rImpSheet(); }
+    if (a === 'impto') {
+      const k = impSel, d = b.dataset.d; $('#ovl').innerHTML = '';
+      if (d === 'none') impAssign.delete(k);
+      else { for (const [kk, v] of impAssign) if (v === d && !d.startsWith('new:')) impAssign.delete(kk); impAssign.set(k, d); }
+      impSel = null; const y = scrollY; render(); return scrollTo(0, y);
+    }
+    if (a === 'impbg' && e.target !== b) return;
+    if (a === 'impclose' || a === 'impbg') { $('#ovl').innerHTML = ''; impSel = null; return; }
+    if (a === 'impcancel') { impZip = null; impImgs = []; impAssign.clear(); V = { n: 'pedit' }; render(); return; }
+    if (a === 'impapply') return aplicarImport();
+  }
 
   if (V.n === 'insp' && cur) {
     if (a === 'go') { step = +b.dataset.i; render(); return scrollTo(0, 0); }

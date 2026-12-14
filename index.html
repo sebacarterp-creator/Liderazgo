@@ -168,6 +168,8 @@ details.sec .in{padding:0 14px 14px}
 .qopts button.on{background:var(--ok);border-color:var(--ok);color:#fff}
 .qopts button.on.al{background:var(--obs);border-color:var(--obs)}
 .q{margin-bottom:14px}.q>b{display:block;margin-bottom:6px;font-size:16px}
+:root[data-theme=dark] .num{color:#cfe3f0}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .num{color:#cfe3f0}}
 .cv{border-left:4px solid var(--navy)}
 .cv.alert{border-left-color:var(--obs)}
 .info{background:var(--navy2);color:var(--navy);border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 12px}
