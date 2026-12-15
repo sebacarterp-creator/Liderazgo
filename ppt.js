@@ -11,7 +11,10 @@
     p_menta: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel menta y durazno', NAVY: 'BFE3D5', DEEP: 'DDF0E8', YEL: 'F7C6A3', BG: 'FBF9F6', INK: '2D3E3A', HEAD: '2F6B5A', ON: '1F4A3F', BIG: '2F6B5A', LBLUE: '5C8578', ACCTX: '6E3818' },
     p_lavanda: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel lavanda', NAVY: 'D6CCEB', DEEP: 'EAE4F6', YEL: 'F4D58D', BG: 'FBFAFD', INK: '33304A', HEAD: '5A4C8C', ON: '3B3263', BIG: '5A4C8C', LBLUE: '7D72A6', ACCTX: '5A4300' },
     p_rosa: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel rosa y turquesa', NAVY: 'EBCFD3', DEEP: 'F5E6E8', YEL: 'B9D7D9', BG: 'FBF9F9', INK: '3D3436', HEAD: '8C4A57', ON: '5C2F38', BIG: '8C4A57', LBLUE: '9A7178', ACCTX: '24484B' },
-    p_salvia: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel salvia y arena', NAVY: 'D9DCC6', DEEP: 'ECEDE0', YEL: 'E8C9A0', BG: 'FAF9F5', INK: '343A2E', HEAD: '5B6B45', ON: '3C4730', BIG: '5B6B45', LBLUE: '7A8466', ACCTX: '5E3F15' }
+    p_salvia: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel salvia y arena', NAVY: 'D9DCC6', DEEP: 'ECEDE0', YEL: 'E8C9A0', BG: 'FAF9F5', INK: '343A2E', HEAD: '5B6B45', ON: '3C4730', BIG: '5B6B45', LBLUE: '7A8466', ACCTX: '5E3F15' },
+    c_coral: { nombre: 'Pastel calipso y coral', OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', NAVY: 'B3E5E6', DEEP: 'D7F1F1', BG: 'F8FBFB', INK: '24393B', HEAD: '1F7A80', ON: '134F54', BIG: '1F7A80', LBLUE: '4F8E92', YEL: 'F6B5A8', ACCTX: '6E2A1E' },
+    c_amarillo: { nombre: 'Pastel calipso y amarillo', OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', NAVY: 'B3E5E6', DEEP: 'D7F1F1', BG: 'F8FBFB', INK: '24393B', HEAD: '1F7A80', ON: '134F54', BIG: '1F7A80', LBLUE: '4F8E92', YEL: 'F6DD80', ACCTX: '4A3B00' },
+    c_lila: { nombre: 'Pastel calipso y lila', OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', NAVY: 'B3E5E6', DEEP: 'D7F1F1', BG: 'F8FBFB', INK: '24393B', HEAD: '1F7A80', ON: '134F54', BIG: '1F7A80', LBLUE: '4F8E92', YEL: 'D3C6EE', ACCTX: '3E2F6B' }
   };
   const hx = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b, t) => { const A = hx(a), B = hx(b); return A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase(); };
