@@ -284,15 +284,15 @@ function ccHTML(it) {
 function itemHTML(s, it) {
   const r = cur.r[it.id] || {}, risk = s.tipo === 'riesgos', arr = cur.f[it.id] || [], t = 'pt:' + it.id;
   const ops = risk ? [['si', 'Identifica', 'var(--ok)'], ['no', 'No identifica', 'var(--bad)'], ['na', 'No aplica', 'var(--mut)']]
-    : [['c', 'Cumple', 'var(--ok)'], ['o', 'Observación', 'var(--obs)'], ['n', 'No cumple', 'var(--bad)'], ['na', 'No aplica', 'var(--mut)']];
+    : [['c', 'Cumple', 'var(--ok)'], ['n', 'No cumple', 'var(--bad)'], ['na', 'No aplica', 'var(--mut)']];
   const hz = cur.h.findIndex(h => h.origen === it.id);
-  const showObs = !it.soloFoto && ((r.e && r.e !== 'c' && r.e !== 'si') || r.obs);
+  const showObs = !it.soloFoto && (!risk || (r.e && r.e !== 'si') || r.obs);
   const refs = (it.refs || []).map(refSrc).filter(Boolean);
   return `<div class="it ${arr.length ? 'done' : ''}" id="it-${esc(it.id)}"><b style="font-size:17px">${esc(it.texto)}</b>
    ${it.buscar ? `<p style="margin:2px 0 8px;font-size:15px"><span class="mut">Qué buscar:</span> ${esc(it.buscar)}</p>` : ''}
    ${refs.length ? `<div class="mut" style="font-size:12px;margin-bottom:4px">Ejemplos de referencia</div><div class="refrow">${refs.map(src => `<button class="ref" data-act="ver" data-src="${esc(src)}" aria-label="Ver ejemplo" style="background:url('${esc(src)}') center/cover"></button>`).join('')}</div>` : ''}
-   ${it.soloFoto ? '' : `<div class="seg ${risk ? 's3' : ''}">${ops.map(([v, l, c]) => `<button style="--c:${c}" class="${r.e === v ? 'on' : ''}" data-act="est" data-i="${esc(it.id)}" data-v="${v}" aria-pressed="${r.e === v}">${l}</button>`).join('')}</div>`}
-   ${showObs ? `<textarea class="t" data-k="obs" data-i="${esc(it.id)}" placeholder="Observación (sale en la PPT)">${esc(r.obs || '')}</textarea>` : ''}
+   ${it.soloFoto ? '' : `<div class="seg s3">${ops.map(([v, l, c]) => `<button style="--c:${c}" class="${r.e === v ? 'on' : ''}" data-act="est" data-i="${esc(it.id)}" data-v="${v}" aria-pressed="${r.e === v}">${l}</button>`).join('')}</div>`}
+   ${showObs ? `<textarea class="t" data-k="obs" data-i="${esc(it.id)}" placeholder="${risk ? 'Observación (sale en la PPT)' : 'Observaciones (opcional, salen en la PPT)'}">${esc(r.obs || '')}</textarea>` : ''}
    ${hz >= 0 ? `<div class="note">Se creó el hallazgo H${hz + 1}. Complétalo en el paso Hallazgos.</div>` : ''}
    ${risk ? ccHTML(it) : ''}
    <div class="mut" style="font-size:12px;margin:10px 0 4px">Fotos tomadas${arr.length ? ' (' + arr.length + ')' : ''}</div>
@@ -474,7 +474,7 @@ document.addEventListener('change', e => {
 /* ---------- PPT ---------- */
 let libP = null;
 function lib(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=6'); })(); }
+function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=7'); })(); }
 async function blobToData(b, max = 1400) {
   const bmp = await createImageBitmap(b);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
@@ -511,6 +511,7 @@ async function genPPT() {
   } catch (e) { say('No se pudo generar la PPT' + (e?.message ? ': ' + e.message : '.')); }
   btn && (btn.disabled = false);
 }
+window.PPT_PALETAS_UI = { azul: 'A · Azul WSS', cobre: 'B · Grafito y cobre', seguridad: 'C · Negro y amarillo seguridad', verde: 'D · Verde petróleo', naranjo: 'E · Azul marino y naranjo' };
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 function entregar(b, fn) {
   const id = curId, file = new File([b], fn, { type: PPTX });
@@ -599,7 +600,9 @@ function rLugares() {
   <button class="ins" data-act="preg"><div class="grow"><b>Preguntas del conversatorio</b><span class="mut">${(cfg.preguntas || []).length} preguntas · foto del trabajador con sus EPP</span></div><span aria-hidden="true">›</span></button>
   <div class="sec-h"><h2>Portada de la PPT</h2></div>
   <div class="card"><div class="row" style="align-items:flex-start">${(() => { const src = refSrc(cfg.portada) || 'assets/portada.jpg'; return `<button class="ref" style="width:80px;background:url('${esc(src)}') center/cover" data-act="ver" data-src="${esc(src)}" aria-label="Ver imagen de portada"></button>`; })()}
-  <div class="grow"><p class="mut" style="margin:0 0 8px">Imagen de la franja derecha de la portada (logos). Se usa en todos los lugares de trabajo.</p><div class="thumbs">${thumbs('portada', [])}</div><button class="btn sm l" data-act="gal" data-t="portada">${IGAL}Cambiar imagen</button></div></div></div>` : ''}`);
+  <div class="grow"><p class="mut" style="margin:0 0 8px">Imagen de la franja derecha de la portada (logos). Se usa en todos los lugares de trabajo.</p><div class="thumbs">${thumbs('portada', [])}</div><button class="btn sm l" data-act="gal" data-t="portada">${IGAL}Cambiar imagen</button></div></div></div>
+  <div class="card"><b>Colores de la PPT</b><p class="mut" style="margin:4px 0 8px">Paleta de colores de todas las presentaciones.</p>
+  <select class="t" id="palsel">${Object.entries(window.PPT_PALETAS_UI).map(([k, n]) => `<option value="${k}" ${(cfg.paleta || 'azul') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}`);
 }
 function rEdit() {
   const p = editP, ro = !isAdmin();
@@ -616,7 +619,7 @@ function rEdit() {
   ${p.secciones.map((s, si) => `<details class="sec" ${s._open ? 'open' : ''} data-si="${si}"><summary>${esc(s.titulo || 'Sin título')}<span class="mut" style="font-weight:400">${(s.items || []).length} criterios</span></summary><div class="in">
     ${mini('secciones.' + si)}
     <label class="f">Título</label><input class="t" data-e="secciones.${si}.titulo" value="${esc(s.titulo)}" ${D}>
-    <label class="f">Tipo</label><select class="t" data-e="secciones.${si}.tipo" ${D}><option value="checklist" ${s.tipo !== 'riesgos' ? 'selected' : ''}>Checklist (Cumple / Observación / No cumple)</option><option value="riesgos" ${s.tipo === 'riesgos' ? 'selected' : ''}>Riesgos críticos (ART identifica / no identifica)</option></select>
+    <label class="f">Tipo</label><select class="t" data-e="secciones.${si}.tipo" ${D}><option value="checklist" ${s.tipo !== 'riesgos' ? 'selected' : ''}>Checklist (Cumple / No cumple / No aplica)</option><option value="riesgos" ${s.tipo === 'riesgos' ? 'selected' : ''}>Riesgos críticos (ART identifica / no identifica)</option></select>
     <label class="f">Texto de la sección</label><textarea class="t" data-e="secciones.${si}.intro" ${D}>${esc(s.intro)}</textarea>
     <label class="f">Criterios</label>
     ${(s.items || []).map((x, ii) => { const P = 'secciones.' + si + '.items.' + ii; return `<div class="ptE" style="grid-template-columns:minmax(0,1fr)">
@@ -994,6 +997,12 @@ document.addEventListener('change', e => {
   if (V.n === 'preg' && el.tagName === 'SELECT' && el.dataset.q) { pathSet(editQ, el.dataset.q, el.value); const p = pathGet(editQ, el.dataset.q.replace(/\.tipo$/, '')); if (el.value === 'opciones' && !(p.opciones || []).length) p.opciones = [{ t: 'Sí', alerta: false }, { t: 'No', alerta: true }]; qDirty = true; const y = scrollY; render(); scrollTo(0, y); }
 });
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.ccs')) { if (d.open) openCC.add(d.dataset.cc); else openCC.delete(d.dataset.cc); } }, true);
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'palsel' || !isAdmin()) return;
+  const data = { ...cfg, paleta: e.target.value };
+  const { error } = await sb.from('gl_config').upsert({ id: 'general', data, updated_at: new Date().toISOString() });
+  if (error) return toast('No se pudo guardar.'); cfg = data; toast('Colores de la PPT actualizados.');
+});
 addEventListener('pagehide', () => { if (dirty) flush(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty) flush(); });
 
