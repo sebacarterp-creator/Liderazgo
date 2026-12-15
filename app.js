@@ -474,7 +474,7 @@ document.addEventListener('change', e => {
 /* ---------- PPT ---------- */
 let libP = null;
 function lib(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=7'); })(); }
+function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=8'); })(); }
 async function blobToData(b, max = 1400) {
   const bmp = await createImageBitmap(b);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
@@ -511,7 +511,7 @@ async function genPPT() {
   } catch (e) { say('No se pudo generar la PPT' + (e?.message ? ': ' + e.message : '.')); }
   btn && (btn.disabled = false);
 }
-window.PPT_PALETAS_UI = { azul: 'A · Azul WSS', cobre: 'B · Grafito y cobre', seguridad: 'C · Negro y amarillo seguridad', verde: 'D · Verde petróleo', naranjo: 'E · Azul marino y naranjo' };
+window.PPT_PALETAS_UI = { azul: 'A · Azul WSS', cobre: 'B · Grafito y cobre', seguridad: 'C · Negro y amarillo seguridad', verde: 'D · Verde petróleo', naranjo: 'E · Azul marino y naranjo', p_cielo: 'F · Pastel azul cielo', p_menta: 'G · Pastel menta y durazno', p_lavanda: 'H · Pastel lavanda', p_rosa: 'I · Pastel rosa y turquesa', p_salvia: 'J · Pastel salvia y arena' };
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 function entregar(b, fn) {
   const id = curId, file = new File([b], fn, { type: PPTX });

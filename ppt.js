@@ -6,28 +6,35 @@
     cobre: { nombre: 'Grafito y cobre', NAVY: '3B4248', DEEP: '23282C', YEL: 'D2843E', BG: 'F6F3EF', INK: '2B3136', LBLUE: 'F0D9C6' },
     seguridad: { nombre: 'Negro y amarillo seguridad', NAVY: '33383D', DEEP: '1B1E21', YEL: 'FFC20E', BG: 'F3F3F1', INK: '25292D', LBLUE: 'E4E6E8' },
     verde: { nombre: 'Verde petróleo', NAVY: '15635E', DEEP: '0C3B38', YEL: 'F2B233', BG: 'F1F4F1', INK: '1F3533', LBLUE: 'CBE5DF' },
-    naranjo: { nombre: 'Azul marino y naranjo', NAVY: '1D4E89', DEEP: '0E2A4F', YEL: 'F58A1F', BG: 'F2F5F9', INK: '1E2F45', LBLUE: 'D3E1F2' }
+    naranjo: { nombre: 'Azul marino y naranjo', NAVY: '1D4E89', DEEP: '0E2A4F', YEL: 'F58A1F', BG: 'F2F5F9', INK: '1E2F45', LBLUE: 'D3E1F2' },
+    p_cielo: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel azul cielo', NAVY: 'BFD9EC', DEEP: 'DCEAF5', YEL: 'F6D776', BG: 'FAF8F4', INK: '2F3E4C', HEAD: '2E5A7A', ON: '1F3A52', BIG: '2E5A7A', LBLUE: '5E7F99', ACCTX: '4A3B00' },
+    p_menta: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel menta y durazno', NAVY: 'BFE3D5', DEEP: 'DDF0E8', YEL: 'F7C6A3', BG: 'FBF9F6', INK: '2D3E3A', HEAD: '2F6B5A', ON: '1F4A3F', BIG: '2F6B5A', LBLUE: '5C8578', ACCTX: '6E3818' },
+    p_lavanda: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel lavanda', NAVY: 'D6CCEB', DEEP: 'EAE4F6', YEL: 'F4D58D', BG: 'FBFAFD', INK: '33304A', HEAD: '5A4C8C', ON: '3B3263', BIG: '5A4C8C', LBLUE: '7D72A6', ACCTX: '5A4300' },
+    p_rosa: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel rosa y turquesa', NAVY: 'EBCFD3', DEEP: 'F5E6E8', YEL: 'B9D7D9', BG: 'FBF9F9', INK: '3D3436', HEAD: '8C4A57', ON: '5C2F38', BIG: '8C4A57', LBLUE: '9A7178', ACCTX: '24484B' },
+    p_salvia: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel salvia y arena', NAVY: 'D9DCC6', DEEP: 'ECEDE0', YEL: 'E8C9A0', BG: 'FAF9F5', INK: '343A2E', HEAD: '5B6B45', ON: '3C4730', BIG: '5B6B45', LBLUE: '7A8466', ACCTX: '5E3F15' }
   };
   const hx = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b, t) => { const A = hx(a), B = hx(b); return A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase(); };
-  let NAVY, DEEP, YEL, BG, INK, MUT, LBLUE, SOFT, TRACK, RULE, WARMBG, WARMTX, GRID, HAIR;
+  let NAVY, DEEP, YEL, BG, INK, MUT, LBLUE, ON, HEAD, BIG, ACCTX, SOFT, TRACK, RULE, WARMBG, WARMTX, GRID, HAIR;
   function setPal(k) {
     const P = PALETAS[k] || PALETAS.azul;
     ({ NAVY, DEEP, YEL, BG, INK, LBLUE } = P);
-    MUT = mix(INK, BG, 0.42); SOFT = mix(DEEP, WHITE, 0.78); TRACK = mix(DEEP, WHITE, 0.14); RULE = mix(DEEP, WHITE, 0.25);
+    OK = P.OK || '1F9D55'; OBS = P.OBS || 'E0A100'; BAD = P.BAD || 'D63A2F'; NA = P.NA || '9AA6AE'; mkST();
+    ON = P.ON || WHITE; HEAD = P.HEAD || NAVY; BIG = P.BIG || YEL; ACCTX = P.ACCTX || DEEP;
+    MUT = mix(INK, BG, 0.42); SOFT = mix(ON, DEEP, 0.22); TRACK = mix(DEEP, ON, 0.14); RULE = mix(DEEP, ON, 0.25);
     WARMBG = mix(YEL, WHITE, 0.86); WARMTX = mix(YEL, '000000', 0.32); GRID = mix(BG, '000000', 0.08); HAIR = mix(BG, '000000', 0.04);
   }
-  setPal('azul');
-  const OK = '1F9D55', OBS = 'E0A100', BAD = 'D63A2F', NA = '9AA6AE';
+  let OK = '1F9D55', OBS = 'E0A100', BAD = 'D63A2F', NA = '9AA6AE';
   const FT = 'MuseoModerno Medium', FB = 'Source Sans 3';
   const SW = 10, SH = 5.625;
   const fmtF = s => (s ? String(s).split('-').reverse().join('-') : '');
   const cut = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const SHADOW = () => ({ type: 'outer', blur: 4, offset: 1.5, angle: 90, opacity: 0.18, color: '000000' });
-  const ST = {
+  let ST = {}; const mkST = () => (ST = {
     c: ['CUMPLE', OK], o: ['OBSERVACIÓN', OBS], n: ['NO CUMPLE', BAD], na: ['NO APLICA', NA],
     si: ['ART IDENTIFICA', OK], no: ['ART NO IDENTIFICA', BAD]
-  };
+  });
+  setPal('azul');
 
   // Recorte suave: retrato a 3:4 y paisaje a 4:3 para aprovechar mejor la lámina
   const effAr = p => Math.max(0.75, Math.min(1.3334, p.w / p.h));
@@ -75,7 +82,7 @@
         s.addText(cut(it.p.cap, Math.max(10, Math.round(it.w * 19))), { x: it.x + 0.04, y: it.y + it.h - ch, w: it.w - 0.08, h: ch, fontFace: FB, fontSize: 7, bold: true, color: WHITE, valign: 'middle', margin: 0 });
       }
       if (it.p.badge) {
-        s.addShape('rect', { x: it.x, y: it.y, w: 0.9, h: 0.22, fill: { color: it.p.badgeC || NAVY }, line: { color: it.p.badgeC || NAVY, width: 0 } });
+        s.addShape('rect', { x: it.x, y: it.y, w: 0.9, h: 0.22, fill: { color: it.p.badgeC || HEAD }, line: { color: it.p.badgeC || HEAD, width: 0 } });
         s.addText(it.p.badge, { x: it.x, y: it.y, w: 0.9, h: 0.22, fontFace: FB, fontSize: 7, bold: true, color: WHITE, align: 'center', valign: 'middle', margin: 0 });
       }
     }
@@ -98,10 +105,10 @@
       s.background = { color: BG };
       s.addShape('rect', { x: 0, y: 0, w: SW, h: 0.82, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
       s.addShape('rect', { x: 0, y: 0, w: 0.14, h: 0.82, fill: { color: YEL }, line: { color: YEL, width: 0 } });
-      s.addText(title, { x: 0.38, y: 0.1, w: 6.6, h: 0.62, fontFace: FT, fontSize: 21, color: WHITE, valign: 'middle', margin: 0, fit: 'shrink' });
+      s.addText(title, { x: 0.38, y: 0.1, w: 6.6, h: 0.62, fontFace: FT, fontSize: 21, color: ON, valign: 'middle', margin: 0, fit: 'shrink' });
       s.addText(meta, { x: 6.6, y: 0.1, w: 3.15, h: 0.62, fontFace: FB, fontSize: 8, bold: true, color: LBLUE, align: 'right', valign: 'middle', margin: 0, charSpacing: 1 });
       s.addText('Gestión de Liderazgo – Seguridad y Operación', { x: 0.38, y: SH - 0.3, w: 6, h: 0.22, fontFace: FB, fontSize: 7, color: MUT, margin: 0, valign: 'middle' });
-      s.addText(String(pageNo + 1), { x: SW - 0.8, y: SH - 0.3, w: 0.45, h: 0.22, fontFace: FB, fontSize: 8, bold: true, color: NAVY, align: 'right', margin: 0, valign: 'middle' });
+      s.addText(String(pageNo + 1), { x: SW - 0.8, y: SH - 0.3, w: 0.45, h: 0.22, fontFace: FB, fontSize: 8, bold: true, color: HEAD, align: 'right', margin: 0, valign: 'middle' });
       if (sub) s.addText(sub, { x: 0.38, y: 0.92, w: 9.2, h: 0.36, fontFace: FB, fontSize: 9.5, color: INK, margin: 0, valign: 'top' });
       return s;
     };
@@ -138,15 +145,15 @@
       else s.addShape('rect', { x: 5.4, y: 0, w: 4.6, h: SH, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
       s.addShape('rect', { x: 5.32, y: 0, w: 0.08, h: SH, fill: { color: YEL }, line: { color: YEL, width: 0 } });
       s.addShape('rect', { x: 0.5, y: 1.5, w: 3.35, h: 0.28, fill: { color: YEL }, line: { color: YEL, width: 0 } });
-      s.addText('GESTIÓN DE LIDERAZGO · SEGURIDAD Y OPERACIÓN', { x: 0.5, y: 1.5, w: 3.35, h: 0.28, fontFace: FB, fontSize: 8, bold: true, color: DEEP, align: 'center', valign: 'middle', margin: 0, charSpacing: 0.5 });
-      s.addText(P.nombre || '', { x: 0.45, y: 1.88, w: 4.8, h: 0.9, fontFace: FT, fontSize: 36, color: WHITE, margin: 0, valign: 'middle', fit: 'shrink' });
+      s.addText('GESTIÓN DE LIDERAZGO · SEGURIDAD Y OPERACIÓN', { x: 0.5, y: 1.5, w: 3.35, h: 0.28, fontFace: FB, fontSize: 8, bold: true, color: ACCTX, align: 'center', valign: 'middle', margin: 0, charSpacing: 0.5 });
+      s.addText(P.nombre || '', { x: 0.45, y: 1.88, w: 4.8, h: 0.9, fontFace: FT, fontSize: 36, color: ON, margin: 0, valign: 'middle', fit: 'shrink' });
       if (P.subtitulo) s.addText(P.subtitulo, { x: 0.5, y: 2.8, w: 4.7, h: 0.28, fontFace: FB, fontSize: 12, color: LBLUE, margin: 0 });
       const prop = String(P.proposito || '').replace(/\{postura\}/g, P.nombre || '');
       if (prop) s.addText(prop, { x: 0.5, y: 3.18, w: 4.6, h: 1.0, fontFace: FB, fontSize: 8.5, color: SOFT, margin: 0, valign: 'top', lineSpacingMultiple: 1.1, fit: 'shrink' });
       s.addShape('line', { x: 0.5, y: 4.45, w: 4.6, h: 0, line: { color: RULE, width: 0.75 } });
       s.addText([
-        { text: insp.inspectores || '', options: { bold: true, color: WHITE, breakLine: true } },
-        { text: fmtF(insp.fecha), options: { color: YEL } }
+        { text: insp.inspectores || '', options: { bold: true, color: ON, breakLine: true } },
+        { text: fmtF(insp.fecha), options: { color: BIG } }
       ], { x: 0.5, y: 4.55, w: 4.6, h: 0.5, fontFace: FB, fontSize: 10, margin: 0, valign: 'top' });
     }
 
@@ -156,7 +163,7 @@
       // tarjeta grande
       s.addShape('roundRect', { x: 0.38, y: 1.08, w: 3.0, h: 3.95, rectRadius: 0.08, fill: { color: DEEP }, line: { color: DEEP, width: 0 }, shadow: SHADOW() });
       s.addText('CUMPLIMIENTO GENERAL', { x: 0.55, y: 1.25, w: 2.7, h: 0.25, fontFace: FB, fontSize: 8, bold: true, color: LBLUE, margin: 0, charSpacing: 1 });
-      s.addText(cumpl === null ? '—' : cumpl + '%', { x: 0.5, y: 1.5, w: 2.8, h: 1.1, fontFace: FT, fontSize: 60, color: YEL, margin: 0, valign: 'middle' });
+      s.addText(cumpl === null ? '—' : cumpl + '%', { x: 0.5, y: 1.5, w: 2.8, h: 1.1, fontFace: FT, fontSize: 60, color: BIG, margin: 0, valign: 'middle' });
       // barra apilada
       const bx = 0.55, bw = 2.66, by = 2.72;
       s.addShape('rect', { x: bx, y: by, w: bw, h: 0.14, fill: { color: TRACK }, line: { color: TRACK, width: 0 } });
@@ -165,17 +172,17 @@
       [[tot.c, 'Cumplen', OK], [tot.n, 'No cumplen', BAD], [tot.na || 0, 'No aplican', NA]].forEach(([v, l, c], i) => {
         const y = 3.05 + i * 0.36;
         s.addShape('ellipse', { x: 0.58, y: y + 0.08, w: 0.13, h: 0.13, fill: { color: c }, line: { color: c, width: 0 } });
-        s.addText(l, { x: 0.8, y, w: 1.8, h: 0.3, fontFace: FB, fontSize: 10, color: WHITE, margin: 0, valign: 'middle' });
-        s.addText(String(v), { x: 2.5, y, w: 0.7, h: 0.3, fontFace: FT, fontSize: 14, color: WHITE, align: 'right', margin: 0, valign: 'middle' });
+        s.addText(l, { x: 0.8, y, w: 1.8, h: 0.3, fontFace: FB, fontSize: 10, color: ON, margin: 0, valign: 'middle' });
+        s.addText(String(v), { x: 2.5, y, w: 0.7, h: 0.3, fontFace: FT, fontSize: 14, color: ON, align: 'right', margin: 0, valign: 'middle' });
       });
       s.addText(`${evals} ítems evaluados`, { x: 0.55, y: 4.2, w: 2.7, h: 0.25, fontFace: FB, fontSize: 8.5, color: LBLUE, margin: 0 });
       // por sección
-      s.addText('CUMPLIMIENTO POR ÁREA', { x: 3.65, y: 1.08, w: 3.5, h: 0.25, fontFace: FB, fontSize: 8, bold: true, color: NAVY, margin: 0, charSpacing: 1 });
+      s.addText('CUMPLIMIENTO POR ÁREA', { x: 3.65, y: 1.08, w: 3.5, h: 0.25, fontFace: FB, fontSize: 8, bold: true, color: HEAD, margin: 0, charSpacing: 1 });
       const rowsS = secStats.filter(x => x.sec.tipo !== 'riesgos' && (x.sec.items || []).some(i => !i.soloFoto));
       rowsS.forEach((x, i) => {
         const y = 1.4 + i * 0.5, ev = x.cnt.c + x.cnt.o + x.cnt.n, pc = ev ? Math.round(x.cnt.c * 100 / ev) : null;
         s.addText(x.sec.titulo, { x: 3.65, y, w: 4.0, h: 0.22, fontFace: FB, fontSize: 9.5, bold: true, color: INK, margin: 0 });
-        s.addText(pc === null ? 'Sin evaluar' : pc + '%', { x: 8.1, y, w: 1.5, h: 0.22, fontFace: pc === null ? FB : FT, fontSize: pc === null ? 8.5 : 11, color: pc === null ? MUT : NAVY, align: 'right', margin: 0 });
+        s.addText(pc === null ? 'Sin evaluar' : pc + '%', { x: 8.1, y, w: 1.5, h: 0.22, fontFace: pc === null ? FB : FT, fontSize: pc === null ? 8.5 : 11, color: pc === null ? MUT : HEAD, align: 'right', margin: 0 });
         s.addShape('rect', { x: 3.65, y: y + 0.26, w: 5.95, h: 0.1, fill: { color: GRID }, line: { color: GRID, width: 0 } });
         let xx = 3.65; [[x.cnt.c, OK], [x.cnt.o, OBS], [x.cnt.n, BAD]].forEach(([v, c]) => { if (!ev || !v) return; const w = 5.95 * v / ev; s.addShape('rect', { x: xx, y: y + 0.26, w, h: 0.1, fill: { color: c }, line: { color: c, width: 0 } }); xx += w; });
       });
@@ -184,7 +191,7 @@
         [rf.si + rf.no ? `${rf.si}/${rf.si + rf.no}` : '—', 'Riesgos críticos identificados en ART', rf.no ? BAD : OK],
         [String(nH), nH === 1 ? 'Hallazgo detectado' : 'Hallazgos detectados', nH ? BAD : OK],
         [pctC + '%', 'Cierre de hallazgos', pctC === 100 ? OK : OBS],
-        nCV ? [String(nCV), (nCV === 1 ? 'Trabajador en conversatorio' : 'Trabajadores en conversatorio') + (nAl ? ` · ${nAl} con alerta` : ''), nAl ? OBS : NAVY] : [String(nFotos), 'Fotos registradas', NAVY]
+        nCV ? [String(nCV), (nCV === 1 ? 'Trabajador en conversatorio' : 'Trabajadores en conversatorio') + (nAl ? ` · ${nAl} con alerta` : ''), nAl ? OBS : HEAD] : [String(nFotos), 'Fotos registradas', HEAD]
       ];
       const ky = Math.max(1.4 + rowsS.length * 0.5 + 0.15, 3.55), kw = (5.95 - 0.3) / 4;
       kp.forEach((k, i) => {
@@ -199,12 +206,12 @@
     // ---------- Conversatorio ----------
     CV.forEach((w, wi) => {
       const s = chrome('Conversatorio con el trabajador' + (nCV > 1 ? ` (${wi + 1} de ${nCV})` : ''));
-      const fotos = (w.fotos || []).map(o => { const q = ph(o, ''); if (q) { q.badge = 'EPP'; q.badgeC = NAVY; } return q; }).filter(Boolean);
+      const fotos = (w.fotos || []).map(o => { const q = ph(o, ''); if (q) { q.badge = 'EPP'; q.badgeC = HEAD; } return q; }).filter(Boolean);
       const cw = fotos.length ? 5.75 : SW - 0.76, top = 1.05, al = alertOf(w);
       const ops = PQ.filter(q => q.tipo !== 'texto'), txt = PQ.filter(q => q.tipo === 'texto');
       s.addShape('rect', { x: 0.38, y: top, w: cw, h: SH - 0.45 - top, fill: { color: WHITE }, line: { color: WHITE, width: 0 }, shadow: SHADOW() });
       s.addShape('rect', { x: 0.38, y: top, w: 0.07, h: SH - 0.45 - top, fill: { color: al ? OBS : NAVY }, line: { color: al ? OBS : NAVY, width: 0 } });
-      s.addText([{ text: 'TRABAJADOR ' + (wi + 1), options: { bold: true, color: NAVY, charSpacing: 1 } }, ...(w.cargo ? [{ text: '  ·  ' + w.cargo, options: { color: MUT } }] : [])], { x: 0.6, y: top + 0.1, w: cw - 0.4, h: 0.26, fontFace: FB, fontSize: 9, margin: 0, valign: 'middle' });
+      s.addText([{ text: 'TRABAJADOR ' + (wi + 1), options: { bold: true, color: HEAD, charSpacing: 1 } }, ...(w.cargo ? [{ text: '  ·  ' + w.cargo, options: { color: MUT } }] : [])], { x: 0.6, y: top + 0.1, w: cw - 0.4, h: 0.26, fontFace: FB, fontSize: 9, margin: 0, valign: 'middle' });
       let y = top + 0.44;
       const avail = SH - 0.55 - y - (al && w.accion ? 0.62 : 0) - (txt.length ? 0.75 : 0);
       const qh = Math.min(0.52, avail / Math.max(1, ops.length));
@@ -219,7 +226,7 @@
       });
       txt.forEach(q => {
         const v = String((w.r || {})[q.id] || '').trim();
-        s.addText([{ text: 'LO QUE NOS COMENTÓ', options: { fontSize: 7, bold: true, color: NAVY, charSpacing: 1, breakLine: true } }, { text: v ? '“' + v + '”' : 'Sin comentarios adicionales.', options: { fontSize: 9.5, italic: !!v, color: v ? INK : MUT } }], { x: 0.6, y: y + 0.06, w: cw - 0.4, h: 0.66, fontFace: FB, margin: 0, valign: 'top', fit: 'shrink' });
+        s.addText([{ text: 'LO QUE NOS COMENTÓ', options: { fontSize: 7, bold: true, color: HEAD, charSpacing: 1, breakLine: true } }, { text: v ? '“' + v + '”' : 'Sin comentarios adicionales.', options: { fontSize: 9.5, italic: !!v, color: v ? INK : MUT } }], { x: 0.6, y: y + 0.06, w: cw - 0.4, h: 0.66, fontFace: FB, margin: 0, valign: 'top', fit: 'shrink' });
         y += 0.72;
       });
       if (al && w.accion) {
@@ -256,7 +263,7 @@
             const m = String(it.texto).match(/^(RF-?\s?\d+)\s*(.*)$/i);
             s.addShape('rect', { x: cx, y: cy, w: cw, h: chh, fill: { color: WHITE }, line: { color: WHITE, width: 0 }, shadow: SHADOW() });
             s.addShape('rect', { x: cx, y: cy, w: 0.07, h: chh, fill: { color: c }, line: { color: c, width: 0 } });
-            s.addText(m ? m[1].toUpperCase() : '', { x: cx + 0.18, y: cy + 0.06, w: cw - 0.3, h: 0.26, fontFace: FT, fontSize: 13, color: NAVY, margin: 0, valign: 'middle' });
+            s.addText(m ? m[1].toUpperCase() : '', { x: cx + 0.18, y: cy + 0.06, w: cw - 0.3, h: 0.26, fontFace: FT, fontSize: 13, color: HEAD, margin: 0, valign: 'middle' });
             s.addText(m ? m[2] : it.texto, { x: cx + 0.18, y: cy + 0.32, w: cw - 0.3, h: Math.max(0.2, chh - 0.62), fontFace: FB, fontSize: 8.5, bold: true, color: INK, margin: 0, valign: 'top', fit: 'shrink' });
             pill(s, cx + 0.18, cy + chh - 0.3, Math.min(1.25, cw - 0.3), r.e);
             { const info = RFC[rfCodeOf(it)], st = CC[it.id] || {};
@@ -284,8 +291,8 @@
           if (ev && SH - 0.42 - y > 1.05) {
             const pc = Math.round(x.cnt.c * 100 / ev), cy = SH - 0.42 - 0.95;
             s.addShape('rect', { x: 0.38, y: cy, w: colW, h: 0.95, fill: { color: DEEP }, line: { color: DEEP, width: 0 }, shadow: SHADOW() });
-            s.addText(pc + '%', { x: 0.55, y: cy + 0.05, w: 1.5, h: 0.85, fontFace: FT, fontSize: 34, color: YEL, margin: 0, valign: 'middle' });
-            s.addText([{ text: 'CUMPLIMIENTO DEL ÁREA', options: { bold: true, color: LBLUE, fontSize: 7.5, charSpacing: 1, breakLine: true } }, { text: `${x.cnt.c} de ${ev} ítems cumplen` + (x.cnt.o ? ` · ${x.cnt.o} con observación` : '') + (x.cnt.n ? ` · ${x.cnt.n} no cumple${x.cnt.n > 1 ? 'n' : ''}` : ''), options: { color: WHITE, fontSize: 9 } }], { x: 2.05, y: cy + 0.1, w: colW - 1.8, h: 0.5, fontFace: FB, margin: 0, valign: 'top' });
+            s.addText(pc + '%', { x: 0.55, y: cy + 0.05, w: 1.5, h: 0.85, fontFace: FT, fontSize: 34, color: BIG, margin: 0, valign: 'middle' });
+            s.addText([{ text: 'CUMPLIMIENTO DEL ÁREA', options: { bold: true, color: LBLUE, fontSize: 7.5, charSpacing: 1, breakLine: true } }, { text: `${x.cnt.c} de ${ev} ítems cumplen` + (x.cnt.o ? ` · ${x.cnt.o} con observación` : '') + (x.cnt.n ? ` · ${x.cnt.n} no cumple${x.cnt.n > 1 ? 'n' : ''}` : ''), options: { color: ON, fontSize: 9 } }], { x: 2.05, y: cy + 0.1, w: colW - 1.8, h: 0.5, fontFace: FB, margin: 0, valign: 'top' });
             const bx = 2.05, bw = colW - 1.85, by = cy + 0.66;
             s.addShape('rect', { x: bx, y: by, w: bw, h: 0.1, fill: { color: TRACK }, line: { color: TRACK, width: 0 } });
             let xx = bx; [[x.cnt.c, OK], [x.cnt.o, OBS], [x.cnt.n, BAD]].forEach(([v, c]) => { if (!v) return; const w = bw * v / ev; s.addShape('rect', { x: xx, y: by, w, h: 0.1, fill: { color: c }, line: { color: c, width: 0 } }); xx += w; });
@@ -321,12 +328,12 @@
           for (const r of chunk) {
             if (r.head) {
               s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
-              s.addText(r.head, { x: 0.5, y, w: SW - 1, h: rh - 0.03, fontFace: FB, fontSize: 8.5, bold: true, color: WHITE, margin: 0, valign: 'middle' });
+              s.addText(r.head, { x: 0.5, y, w: SW - 1, h: rh - 0.03, fontFace: FB, fontSize: 8.5, bold: true, color: ON, margin: 0, valign: 'middle' });
             } else {
               const c = r.v === 'si' ? OK : r.v === 'no' ? BAD : NA, t = r.v === 'si' ? 'VERIFICADO' : r.v === 'no' ? 'NO IMPLEMENTADO' : 'SIN VERIFICAR';
               s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: WHITE }, line: { color: WHITE, width: 0 } });
               s.addShape('rect', { x: 0.38, y, w: 0.06, h: rh - 0.03, fill: { color: c }, line: { color: c, width: 0 } });
-              s.addText([{ text: r.id + '  ', options: { bold: true, color: NAVY } }, { text: r.n, options: { color: INK } }], { x: 0.55, y, w: SW - 2.9, h: rh - 0.03, fontFace: FB, fontSize: 8, margin: 0, valign: 'middle', fit: 'shrink' });
+              s.addText([{ text: r.id + '  ', options: { bold: true, color: HEAD } }, { text: r.n, options: { color: INK } }], { x: 0.55, y, w: SW - 2.9, h: rh - 0.03, fontFace: FB, fontSize: 8, margin: 0, valign: 'middle', fit: 'shrink' });
               s.addShape('roundRect', { x: SW - 2.15, y: y + (rh - 0.03 - 0.19) / 2, w: 1.7, h: 0.19, rectRadius: 0.09, fill: { color: c }, line: { color: c, width: 0 } });
               s.addText(t, { x: SW - 2.15, y: y + (rh - 0.03 - 0.19) / 2, w: 1.7, h: 0.19, fontFace: FB, fontSize: 6.5, bold: true, color: WHITE, align: 'center', valign: 'middle', margin: 0 });
             }
@@ -340,7 +347,7 @@
     {
       const kpiBand = s => {
         s.addShape('rect', { x: 0, y: 4.45, w: SW, h: 0.78, fill: { color: DEEP }, line: { color: DEEP, width: 0 } });
-        [[String(nH), nH === 1 ? 'Hallazgo detectado' : 'Hallazgos detectados', WHITE], [String(nC), nC === 1 ? 'Acción ejecutada' : 'Acciones ejecutadas', WHITE], [pctC + '%', 'Cierre de hallazgos · ' + (100 - pctC) + '% pendiente', YEL]].forEach((k, i) => {
+        [[String(nH), nH === 1 ? 'Hallazgo detectado' : 'Hallazgos detectados', ON], [String(nC), nC === 1 ? 'Acción ejecutada' : 'Acciones ejecutadas', ON], [pctC + '%', 'Cierre de hallazgos · ' + (100 - pctC) + '% pendiente', BIG]].forEach((k, i) => {
           const x = 0.38 + i * 3.1;
           s.addText(k[0], { x, y: 4.5, w: 0.95, h: 0.68, fontFace: FT, fontSize: 28, color: k[2], margin: 0, valign: 'middle' });
           s.addText(k[1], { x: x + 1.0, y: 4.5, w: 2.0, h: 0.68, fontFace: FB, fontSize: 9.5, bold: true, color: LBLUE, margin: 0, valign: 'middle' });
@@ -351,7 +358,7 @@
         s.addShape('roundRect', { x: 2.5, y: 1.5, w: 5, h: 2.3, rectRadius: 0.08, fill: { color: WHITE }, line: { color: WHITE, width: 0 }, shadow: SHADOW() });
         s.addShape('ellipse', { x: 4.6, y: 1.75, w: 0.8, h: 0.8, fill: { color: OK }, line: { color: OK, width: 0 } });
         s.addText('✓', { x: 4.6, y: 1.75, w: 0.8, h: 0.8, fontFace: FB, fontSize: 30, bold: true, color: WHITE, align: 'center', valign: 'middle', margin: 0 });
-        s.addText('Sin hallazgos en la visita', { x: 2.5, y: 2.7, w: 5, h: 0.45, fontFace: FT, fontSize: 18, color: NAVY, align: 'center', margin: 0 });
+        s.addText('Sin hallazgos en la visita', { x: 2.5, y: 2.7, w: 5, h: 0.45, fontFace: FT, fontSize: 18, color: HEAD, align: 'center', margin: 0 });
         s.addText('Todas las condiciones inspeccionadas se encontraron conformes.', { x: 2.5, y: 3.15, w: 5, h: 0.3, fontFace: FB, fontSize: 10, color: INK, align: 'center', margin: 0 });
         kpiBand(s);
       } else {
@@ -367,7 +374,7 @@
             const cw = fotos.length ? 5.6 : SW - 0.76;
             s.addShape('rect', { x: 0.38, y, w: cw, h: hh, fill: { color: WHITE }, line: { color: WHITE, width: 0 }, shadow: SHADOW() });
             s.addShape('rect', { x: 0.38, y, w: 0.07, h: hh, fill: { color: c }, line: { color: c, width: 0 } });
-            s.addShape('ellipse', { x: 0.58, y: y + 0.14, w: 0.42, h: 0.42, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
+            s.addShape('ellipse', { x: 0.58, y: y + 0.14, w: 0.42, h: 0.42, fill: { color: HEAD }, line: { color: HEAD, width: 0 } });
             s.addText('H' + (i + j + 1), { x: 0.58, y: y + 0.14, w: 0.42, h: 0.42, fontFace: FT, fontSize: 11, color: WHITE, align: 'center', valign: 'middle', margin: 0 });
             // pill personalizada de estado
             s.addShape('roundRect', { x: 0.38 + cw - 1.15, y: y + 0.15, w: 1.0, h: 0.22, rectRadius: 0.11, fill: { color: closed ? OK : OBS }, line: { color: closed ? OK : OBS, width: 0 } });
