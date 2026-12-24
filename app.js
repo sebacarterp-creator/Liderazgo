@@ -1,5 +1,6 @@
 /* Liderazgo — inspecciones de Gestión de Liderazgo (WSS) */
 'use strict';
+const APP_VER = 13;
 {
 const SUPABASE_URL = 'https://lsrumzymbktvpcvjdrdz.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxzcnVtenltYmt0dnBjdmpkcmR6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwMDEzMjIsImV4cCI6MjEwMDU3NzMyMn0.ssfhKCo6LZtLA6k6TGpt3KyXcwtQ9nb8lz5GU4e5lHA';
@@ -56,7 +57,7 @@ function shell(title, sub, back, body) {
     <h1 id="ttl">${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</h1>
     <span class="sv" id="sv"></span>
     <button class="mb" data-act="menu" aria-label="Menú">${IMENU}</button>
-    ${menuOpen ? `<div class="menu"><button data-act="reload">Actualizar datos</button><button data-act="pw">Cambiar contraseña</button><button data-act="logout">Cerrar sesión</button></div>` : ''}
+    ${menuOpen ? `<div class="menu"><button data-act="reload">Actualizar datos</button><button data-act="pw">Cambiar contraseña</button><button data-act="logout">Cerrar sesión</button><div class="mut" style="font-size:12px;padding:6px 14px 2px">Versión ${APP_VER}</div></div>` : ''}
   </header><main id="view">${body}</main>`;
 }
 function setSave(t) { const e = $('#sv'); if (e) e.textContent = t || ''; }
@@ -497,8 +498,8 @@ function resolvePal(choice) {
   return autoPal();
 }
 async function elegirPaleta() {
-  try { await loadLibs(); } catch {}
-  const P = window.PPT_PALETAS || {}, names = window.PPT_PALETAS_UI || {};
+  loadLibs().catch(() => {});
+  let P = window.PPT_PALETAS || {}; const names = window.PPT_PALETAS_UI || {};
   const sel = cur.paleta || 'auto', o = $('#ovl');
   const sw = k => { const c = PAL_SW[k] || (P[k] ? [P[k].NAVY, P[k].YEL, P[k].DEEP] : ['CCCCCC', 'AAAAAA', '888888']); return `<span class="psw">${c.map(x => `<i style="background:#${x}"></i>`).join('')}</span>`; };
   const opt = (k, label, sub) => `<button class="popt ${sel === k ? 'on' : ''}" data-pal="${k}">${k === 'auto' ? `<span class="psw">${PAL_FAV.map(f => `<i style="background:#${PAL_SW[f][0]}"></i>`).join('')}</span>` : sw(k)}<span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
@@ -515,7 +516,7 @@ async function elegirPaleta() {
   o.onclick = e => {
     const k = e.target.closest('[data-pal]')?.dataset.pal;
     if (e.target.classList.contains('sheet') || k === '__close') { o.innerHTML = ''; o.onclick = null; return; }
-    if (k === '__all') { all = true; return draw(); }
+    if (k === '__all') { all = true; e.target.textContent = 'Cargando…'; return loadLibs().catch(() => {}).then(() => { P = window.PPT_PALETAS || {}; draw(); }); }
     if (k) { o.innerHTML = ''; o.onclick = null; genPPT(k); }
   };
 }
@@ -1046,7 +1047,18 @@ addEventListener('pagehide', () => { if (dirty) flush(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && dirty) flush(); });
 
 /* ---------- arranque ---------- */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  let reloading = false, hadCtrl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    if (!hadCtrl) { hadCtrl = true; return; }
+    if (reloading) return; reloading = true;
+    try { if (dirty) await flush(); } catch {}
+    location.reload();
+  });
+}
 sb.auth.onAuthStateChange((ev, s) => {
   const was = session?.user?.id; session = s;
   if (!s) { profile = null; V = { n: 'login' }; return rLogin(); }
