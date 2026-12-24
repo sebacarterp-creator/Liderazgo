@@ -115,7 +115,7 @@ async function loadAll() {
     sb.from('gl_lugares').select('*').order('orden'),
     sb.from('gl_config').select('data').eq('id', 'general').maybeSingle(),
     sb.from('gl_config').select('data').eq('id', 'rf').maybeSingle(),
-    sb.from('gl_inspecciones').select('id,lugar_id,lugar_nombre,fecha,inspectores,estado,progreso,created_by,created_by_name,updated_at,ppt_at,fotos_borradas').order('updated_at', { ascending: false }).limit(200)
+    sb.from('gl_inspecciones').select('id,lugar_id,lugar_nombre,fecha,inspectores,estado,progreso,created_by,created_by_name,created_at,updated_at,ppt_at,fotos_borradas').order('updated_at', { ascending: false }).limit(200)
   ]);
   if (l.error || i.error) toast('No se pudieron cargar los datos. Revisa tu conexión.');
   lugares = new Map((l.data || []).map(r => [r.id, normP({ ...r.config, nombre: r.nombre, orden: r.orden })]));
@@ -474,7 +474,7 @@ document.addEventListener('change', e => {
 /* ---------- PPT ---------- */
 let libP = null;
 function lib(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=11'); })(); }
+function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=12'); })(); }
 async function blobToData(b, max = 1400) {
   const bmp = await createImageBitmap(b);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
@@ -483,7 +483,43 @@ async function blobToData(b, max = 1400) {
   return { data: c.toDataURL('image/jpeg', 0.85), w: c.width, h: c.height };
 }
 function dataDims(data) { return new Promise(res => { const im = new Image(); im.onload = () => res({ data, w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res(null); im.src = data; }); }
-async function genPPT() {
+const PAL_FAV = ['o_perla', 'n_calipso', 's_grafito'];
+const PAL_SW = { o_perla: ['E4E9EB', '22A6A8', '177E82'], n_calipso: ['13808A', 'FF9E80', '0D5B63'], s_grafito: ['2E3539', '2FC1C1', '1E2326'] };
+function autoPal() {
+  const ord = [...insps].sort((a, b) => String(a.created_at || a.fecha).localeCompare(String(b.created_at || b.fecha)));
+  let i = ord.findIndex(x => x.id === curId);
+  if (i < 0) i = [...String(curId)].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return PAL_FAV[i % PAL_FAV.length];
+}
+function resolvePal(choice) {
+  if (choice && choice !== 'auto') return choice;
+  if (cur.paleta === 'auto' && cur.pal) return cur.pal;
+  return autoPal();
+}
+async function elegirPaleta() {
+  try { await loadLibs(); } catch {}
+  const P = window.PPT_PALETAS || {}, names = window.PPT_PALETAS_UI || {};
+  const sel = cur.paleta || 'auto', o = $('#ovl');
+  const sw = k => { const c = PAL_SW[k] || (P[k] ? [P[k].NAVY, P[k].YEL, P[k].DEEP] : ['CCCCCC', 'AAAAAA', '888888']); return `<span class="psw">${c.map(x => `<i style="background:#${x}"></i>`).join('')}</span>`; };
+  const opt = (k, label, sub) => `<button class="popt ${sel === k ? 'on' : ''}" data-pal="${k}">${k === 'auto' ? `<span class="psw">${PAL_FAV.map(f => `<i style="background:#${PAL_SW[f][0]}"></i>`).join('')}</span>` : sw(k)}<span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+  let all = false;
+  const draw = () => {
+    o.innerHTML = `<div class="sheet"><div class="dlg"><h3>Colores de esta PPT</h3>
+      <div style="display:grid;gap:8px;margin-top:10px">
+      ${opt('auto', 'Automático', 'Va rotando entre O, N y R' + (cur.paleta === 'auto' && cur.pal ? ` · esta inspección: ${(names[cur.pal] || '').split(' · ')[0]}` : ''))}
+      ${PAL_FAV.map(k => opt(k, names[k] || k)).join('')}
+      ${all ? Object.keys(P).filter(k => !PAL_FAV.includes(k)).map(k => opt(k, names[k] || P[k].nombre)).join('') : '<button class="btn g sm" data-pal="__all">Ver todas las paletas</button>'}
+      </div><button class="btn g full" style="margin-top:12px" data-pal="__close">Cancelar</button></div></div>`;
+  };
+  draw();
+  o.onclick = e => {
+    const k = e.target.closest('[data-pal]')?.dataset.pal;
+    if (e.target.classList.contains('sheet') || k === '__close') { o.innerHTML = ''; o.onclick = null; return; }
+    if (k === '__all') { all = true; return draw(); }
+    if (k) { o.innerHTML = ''; o.onclick = null; genPPT(k); }
+  };
+}
+async function genPPT(choice) {
   const msg = $('#pptmsg'), btn = document.querySelector('[data-act="ppt"]');
   const say = t => { if (msg) msg.textContent = t; };
   btn && (btn.disabled = true);
@@ -496,9 +532,13 @@ async function genPPT() {
       const { data, error } = await sb.storage.from(BUCKET).download(p);
       if (!error && data) { try { imgs[p] = await blobToData(data); } catch {} }
     }
-    let cfgP = cfg;
+    const pal = resolvePal(choice || cur.paleta || 'auto');
+    if (choice) cur.paleta = choice;
+    if (!cur.paleta) cur.paleta = 'auto';
+    cur.pal = pal; touch(); await flush();
+    let cfgP = { ...cfg, paleta: pal };
     if (cfg.portada && refs.get(cfg.portada)) imgs[cfg.portada] = await dataDims(refs.get(cfg.portada));
-    else { try { const r = await fetch('assets/portada.jpg'); if (r.ok) { imgs.__portada = await blobToData(await r.blob(), 1200); cfgP = { ...cfg, portada: '__portada' }; } } catch {} }
+    else { try { const r = await fetch('assets/portada.jpg'); if (r.ok) { imgs.__portada = await blobToData(await r.blob(), 1200); cfgP = { ...cfgP, portada: '__portada' }; } } catch {} }
     const rfc = { ...(cur.rfc || {}) }; for (const s of cur.p.secciones || []) if (s.tipo === 'riesgos') for (const it of s.items || []) { const c = rfCode(it); if (c && !rfc[c] && rfCat[c]) rfc[c] = rfCat[c]; }
     say('Armando presentación…');
     const pres = window.buildPpt(window.PptxGenJS, { ...cur, rfc }, cfgP, imgs);
@@ -601,8 +641,7 @@ function rLugares() {
   <div class="sec-h"><h2>Portada de la PPT</h2></div>
   <div class="card"><div class="row" style="align-items:flex-start">${(() => { const src = refSrc(cfg.portada) || 'assets/portada.jpg'; return `<button class="ref" style="width:80px;background:url('${esc(src)}') center/cover" data-act="ver" data-src="${esc(src)}" aria-label="Ver imagen de portada"></button>`; })()}
   <div class="grow"><p class="mut" style="margin:0 0 8px">Imagen de la franja derecha de la portada (logos). Se usa en todos los lugares de trabajo.</p><div class="thumbs">${thumbs('portada', [])}</div><button class="btn sm l" data-act="gal" data-t="portada">${IGAL}Cambiar imagen</button></div></div></div>
-  <div class="card"><b>Colores de la PPT</b><p class="mut" style="margin:4px 0 8px">Paleta de colores de todas las presentaciones.</p>
-  <select class="t" id="palsel">${Object.entries(window.PPT_PALETAS_UI).map(([k, n]) => `<option value="${k}" ${(cfg.paleta || 'azul') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}`);
+` : ''}`);
 }
 function rEdit() {
   const p = editP, ro = !isAdmin();
@@ -829,7 +868,7 @@ document.addEventListener('click', async e => {
     const d = { p: clone(p), rfc, cc: {}, preg: clone(cfg.preguntas || []), fotoT: clone(cfg.fotoTrabajador || {}), fecha, inspectores: ins, estado: 'curso', r: {}, f: {}, x: {}, h: [],
       conv: Array.from({ length: n }, () => ({ id: rid(), cargo: '', r: {}, accion: '', fotos: [] })) };
     b.disabled = true;
-    const { data, error } = await sb.from('gl_inspecciones').insert({ lugar_id: newSel, lugar_nombre: p.nombre, fecha, inspectores: ins, created_by_name: profile?.nombre || '', data: d, progreso: 0 }).select('id,lugar_id,lugar_nombre,fecha,inspectores,estado,progreso,created_by,created_by_name,updated_at,ppt_at,fotos_borradas').single();
+    const { data, error } = await sb.from('gl_inspecciones').insert({ lugar_id: newSel, lugar_nombre: p.nombre, fecha, inspectores: ins, created_by_name: profile?.nombre || '', data: d, progreso: 0 }).select('id,lugar_id,lugar_nombre,fecha,inspectores,estado,progreso,created_by,created_by_name,created_at,updated_at,ppt_at,fotos_borradas').single();
     if (error) { b.disabled = false; return toast('No se pudo crear la inspección: ' + error.message); }
     insps.unshift(data);
     cur = d; curId = data.id; curMeta = { created_by: data.created_by, fotos_borradas: false }; step = 0; dirty = false; V = { n: 'insp' }; render(); scrollTo(0, 0); return;
@@ -911,7 +950,7 @@ document.addEventListener('click', async e => {
       const sg = document.getElementById('sg-' + h.id); if (sg) sg.innerHTML = sugHTML(h);
       return;
     }
-    if (a === 'ppt') return genPPT();
+    if (a === 'ppt') return isAdmin() ? elegirPaleta() : genPPT();
     if (a === 'final') { cur.estado = 'final'; touch(); await flush(); toast('Inspección finalizada.'); return go('home'); }
     if (a === 'reabrir') { cur.estado = 'curso'; touch(); return render(); }
     if (a === 'delinsp') {
