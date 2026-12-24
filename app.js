@@ -1,6 +1,6 @@
 /* Liderazgo — inspecciones de Gestión de Liderazgo (WSS) */
 'use strict';
-const APP_VER = 13;
+const APP_VER = 14;
 {
 const SUPABASE_URL = 'https://lsrumzymbktvpcvjdrdz.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxzcnVtenltYmt0dnBjdmpkcmR6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwMDEzMjIsImV4cCI6MjEwMDU3NzMyMn0.ssfhKCo6LZtLA6k6TGpt3KyXcwtQ9nb8lz5GU4e5lHA';
@@ -951,7 +951,7 @@ document.addEventListener('click', async e => {
       const sg = document.getElementById('sg-' + h.id); if (sg) sg.innerHTML = sugHTML(h);
       return;
     }
-    if (a === 'ppt') return isAdmin() ? elegirPaleta() : genPPT();
+    if (a === 'ppt') return (isAdmin() || (cfg.palUsers || []).includes(session?.user?.id)) ? elegirPaleta() : genPPT();
     if (a === 'final') { cur.estado = 'final'; touch(); await flush(); toast('Inspección finalizada.'); return go('home'); }
     if (a === 'reabrir') { cur.estado = 'curso'; touch(); return render(); }
     if (a === 'delinsp') {
