@@ -1,6 +1,6 @@
 /* Liderazgo — inspecciones de Gestión de Liderazgo (WSS) */
 'use strict';
-const APP_VER = 14;
+const APP_VER = 15;
 {
 const SUPABASE_URL = 'https://lsrumzymbktvpcvjdrdz.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxzcnVtenltYmt0dnBjdmpkcmR6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwMDEzMjIsImV4cCI6MjEwMDU3NzMyMn0.ssfhKCo6LZtLA6k6TGpt3KyXcwtQ9nb8lz5GU4e5lHA';
@@ -475,7 +475,7 @@ document.addEventListener('change', e => {
 /* ---------- PPT ---------- */
 let libP = null;
 function lib(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=12'); })(); }
+function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=13'); })(); }
 async function blobToData(b, max = 1400) {
   const bmp = await createImageBitmap(b);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');

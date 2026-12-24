@@ -85,9 +85,14 @@
       s.addShape('rect', { x: it.x - b, y: it.y - b, w: it.w + 2 * b, h: it.h + 2 * b, fill: { color: WHITE }, line: { color: WHITE, width: 0 }, shadow: SHADOW() });
       coverImg(s, it.p, it.x, it.y, it.w, it.h);
       if (it.p.cap) {
-        const ch = 0.22;
+        const cap = String(it.p.cap).trim();
+        const nLines = fs => { const cpl = Math.max(4, Math.floor((it.w - 0.08) * 72 / (fs * 0.53))); let L = 1, cur = 0;
+          for (const w of cap.split(/\s+/)) { const l = w.length; if (cur && cur + 1 + l > cpl) { L++; cur = l; } else cur = cur ? cur + 1 + l : l; while (cur > cpl) { L++; cur -= cpl; } } return L; };
+        let fs = 7, L = nLines(fs);
+        while (fs > 5.5 && (L > 3 || (L * fs * 1.22 / 72 + 0.07) > it.h * 0.5)) { fs -= 0.5; L = nLines(fs); }
+        const ch = Math.max(0.22, L * fs * 1.22 / 72 + 0.07);
         s.addShape('rect', { x: it.x, y: it.y + it.h - ch, w: it.w, h: ch, fill: { color: '000000', transparency: 38 }, line: { color: '000000', width: 0, transparency: 100 } });
-        s.addText(cut(it.p.cap, Math.max(10, Math.round(it.w * 19))), { x: it.x + 0.04, y: it.y + it.h - ch, w: it.w - 0.08, h: ch, fontFace: FB, fontSize: 7, bold: true, color: WHITE, valign: 'middle', margin: 0 });
+        s.addText(cap, { x: it.x + 0.04, y: it.y + it.h - ch, w: it.w - 0.08, h: ch, fontFace: FB, fontSize: fs, bold: true, color: WHITE, valign: 'middle', margin: 0, lineSpacingMultiple: 0.95 });
       }
       if (it.p.badge) {
         s.addShape('rect', { x: it.x, y: it.y, w: 0.9, h: 0.22, fill: { color: it.p.badgeC || HEAD }, line: { color: it.p.badgeC || HEAD, width: 0 } });
