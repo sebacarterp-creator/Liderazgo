@@ -320,7 +320,7 @@
       }
       while (rest.length) {
         const first = !items.length && rest === photos;
-        const s = chrome(first ? sec.titulo : sec.titulo + ' (cont.)', first ? sec.intro : '');
+        const s = chrome(sec.titulo, first ? sec.intro : '');
         const top = first && sec.intro ? 1.4 : 1.05;
         const area = { x: 0.38, y: top, w: SW - 0.76, h: SH - 0.42 - top };
         const [now, later] = fitChunk(rest, area, 1.35);
@@ -348,13 +348,13 @@
         for (const g of groups) {
           if (pg.length && hsum(pg) + hsum(g) > avail(pages.length)) { pages.push(pg); pg = []; }
           for (const r of g) {
-            if (pg.length && hsum(pg) + r.h + GAP > avail(pages.length)) { pages.push(pg); pg = r.head ? [] : [{ head: g[0].head + ' (cont.)', h: HEADH }]; }
+            if (pg.length && hsum(pg) + r.h + GAP > avail(pages.length)) { pages.push(pg); pg = r.head ? [] : [{ head: g[0].head, h: HEADH }]; }
             pg.push(r);
           }
         }
         if (pg.length) pages.push(pg);
         for (let k = 0; k < pages.length; k++) {
-          const s = chrome('Controles críticos verificados' + (k ? ' (cont.)' : ''), k ? '' : 'Verificación en terreno de los controles críticos de cada riesgo de fatalidad, con la pregunta realizada al trabajador (SIGO-G-012 Controles Críticos que Salvan Vidas).');
+          const s = chrome('Controles críticos verificados', k ? '' : 'Verificación en terreno de los controles críticos de cada riesgo de fatalidad, con la pregunta realizada al trabajador (SIGO-G-012 Controles Críticos que Salvan Vidas).');
           let y = k ? 1.05 : 1.38;
           for (const r of pages[k]) {
             const h = r.h;
@@ -399,7 +399,7 @@
         const per = 2;
         for (let i = 0; i < nH; i += per) {
           const ch = HZ.slice(i, i + per), last = i + per >= nH;
-          const s = chrome('Hallazgos y acciones correctivas' + (i ? ' (cont.)' : ''), i ? '' : `Se ${nH === 1 ? 'detectó' : 'detectaron'} ${nH} ${nH === 1 ? 'hallazgo' : 'hallazgos'} durante la visita.`);
+          const s = chrome('Hallazgos y acciones correctivas', i ? '' : `Se ${nH === 1 ? 'detectó' : 'detectaron'} ${nH} ${nH === 1 ? 'hallazgo' : 'hallazgos'} durante la visita.`);
           const top = i ? 1.05 : 1.35, bottom = last ? 4.32 : SH - 0.42;
           const hh = (bottom - top - 0.12 * (ch.length - 1)) / ch.length;
           ch.forEach((h, j) => {
