@@ -327,42 +327,51 @@
         drawPhotos(s, mosaic(now, area).placed); rest = later;
       }
       if (riesgos) {
+        const QW = SW - 0.76 - 0.3 - 1.95, QFS = 7.5, NFS = 8;
+        const lines = (t, fs, w) => { const cpl = Math.max(10, Math.floor(w * 72 / (fs * 0.5))); let L = 1, cur = 0;
+          for (const wd of String(t || '').split(/\s+/)) { const l = wd.length; if (cur && cur + 1 + l > cpl) { L++; cur = l; } else cur = cur ? cur + 1 + l : l; } return L; };
+        const HEADH = 0.26, GAP = 0.04;
         const rows = [];
         for (const it of items) {
           const info = RFC[rfCodeOf(it)], st = CC[it.id] || {};
           if (!info || !info.cc || !Object.values(st).some(Boolean)) continue;
-          rows.push({ head: it.texto });
-          for (const c of info.cc) rows.push({ id: c.id, n: c.n, v: st[c.id] });
+          rows.push({ head: it.texto, h: HEADH });
+          for (const c of info.cc) {
+            const nl = lines(c.id + '  ' + c.n, NFS, QW), ql = c.t ? lines('Pregunta al trabajador: ' + c.t, QFS, QW) : 0;
+            rows.push({ id: c.id, n: c.n, q: c.t || '', v: st[c.id], nl, ql, h: 0.1 + nl * NFS * 1.2 / 72 + (ql ? 0.03 + ql * QFS * 1.18 / 72 : 0) + 0.06 });
+          }
         }
         const groups = []; for (const r of rows) { if (r.head) groups.push([r]); else groups[groups.length - 1].push(r); }
-        const MAXR = 18, nPages = Math.max(1, Math.ceil(rows.length / MAXR)), target = Math.ceil(rows.length / nPages);
+        const avail = k => SH - 0.42 - (k === 0 ? 1.38 : 1.05);
+        const hsum = a => a.reduce((t, r) => t + r.h + GAP, 0);
         const pages = []; let pg = [];
-        const cap = () => (pages.length === 0 ? MAXR - 1 : MAXR);
         for (const g of groups) {
-          if (pg.length && (pg.length + g.length > cap() || pg.length >= target)) { pages.push(pg); pg = []; }
-          let rest = g;
-          while (pg.length + rest.length > cap()) { const n = cap() - pg.length; pg = pg.concat(rest.slice(0, n)); pages.push(pg); rest = rest.slice(n); pg = [{ head: g[0].head + ' (cont.)' }]; }
-          pg = pg.concat(rest);
+          if (pg.length && hsum(pg) + hsum(g) > avail(pages.length)) { pages.push(pg); pg = []; }
+          for (const r of g) {
+            if (pg.length && hsum(pg) + r.h + GAP > avail(pages.length)) { pages.push(pg); pg = r.head ? [] : [{ head: g[0].head + ' (cont.)', h: HEADH }]; }
+            pg.push(r);
+          }
         }
         if (pg.length) pages.push(pg);
         for (let k = 0; k < pages.length; k++) {
-          const chunk = pages[k];
-          const s = chrome('Controles críticos verificados' + (k ? ' (cont.)' : ''), k ? '' : 'Verificación en terreno de los controles críticos de cada riesgo de fatalidad (SIGO-G-012 Controles Críticos que Salvan Vidas).');
+          const s = chrome('Controles críticos verificados' + (k ? ' (cont.)' : ''), k ? '' : 'Verificación en terreno de los controles críticos de cada riesgo de fatalidad, con la pregunta realizada al trabajador (SIGO-G-012 Controles Críticos que Salvan Vidas).');
           let y = k ? 1.05 : 1.38;
-          const rh = Math.min(0.27, (SH - 0.5 - y) / Math.max(chunk.length, 1));
-          for (const r of chunk) {
+          for (const r of pages[k]) {
+            const h = r.h;
             if (r.head) {
-              s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
-              s.addText(r.head, { x: 0.5, y, w: SW - 1, h: rh - 0.03, fontFace: FB, fontSize: 8.5, bold: true, color: ON, margin: 0, valign: 'middle' });
+              s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
+              s.addText(r.head, { x: 0.5, y, w: SW - 1, h, fontFace: FB, fontSize: 9, bold: true, color: ON, margin: 0, valign: 'middle' });
             } else {
               const c = r.v === 'si' ? OK : r.v === 'no' ? BAD : r.v === 'na' ? NA : 'C9CED2', t = r.v === 'si' ? 'VERIFICADO' : r.v === 'no' ? 'NO IMPLEMENTADO' : r.v === 'na' ? 'NO APLICA' : 'SIN VERIFICAR';
-              s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: WHITE }, line: { color: WHITE, width: 0 } });
-              s.addShape('rect', { x: 0.38, y, w: 0.06, h: rh - 0.03, fill: { color: c }, line: { color: c, width: 0 } });
-              s.addText([{ text: r.id + '  ', options: { bold: true, color: HEAD } }, { text: r.n, options: { color: INK } }], { x: 0.55, y, w: SW - 2.9, h: rh - 0.03, fontFace: FB, fontSize: 8, margin: 0, valign: 'middle', fit: 'shrink' });
-              s.addShape('roundRect', { x: SW - 2.15, y: y + (rh - 0.03 - 0.19) / 2, w: 1.7, h: 0.19, rectRadius: 0.09, fill: { color: c }, line: { color: c, width: 0 } });
-              s.addText(t, { x: SW - 2.15, y: y + (rh - 0.03 - 0.19) / 2, w: 1.7, h: 0.19, fontFace: FB, fontSize: 6.5, bold: true, color: WHITE, align: 'center', valign: 'middle', margin: 0 });
+              s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h, fill: { color: WHITE }, line: { color: HAIR, width: 0.5 } });
+              s.addShape('rect', { x: 0.38, y, w: 0.06, h, fill: { color: c }, line: { color: c, width: 0 } });
+              const nh = r.nl * NFS * 1.2 / 72;
+              s.addText([{ text: r.id + '  ', options: { bold: true, color: HEAD } }, { text: r.n, options: { bold: true, color: INK } }], { x: 0.58, y: y + 0.06, w: QW, h: nh + 0.02, fontFace: FB, fontSize: NFS, margin: 0, valign: 'top' });
+              if (r.q) s.addText([{ text: 'Pregunta al trabajador: ', options: { bold: true, color: MUT } }, { text: r.q, options: { color: INK } }], { x: 0.58, y: y + 0.06 + nh + 0.03, w: QW, h: r.ql * QFS * 1.18 / 72 + 0.02, fontFace: FB, fontSize: QFS, margin: 0, valign: 'top', lineSpacingMultiple: 0.98 });
+              s.addShape('roundRect', { x: SW - 2.15, y: y + (h - 0.21) / 2, w: 1.7, h: 0.21, rectRadius: 0.1, fill: { color: c }, line: { color: c, width: 0 } });
+              s.addText(t, { x: SW - 2.15, y: y + (h - 0.21) / 2, w: 1.7, h: 0.21, fontFace: FB, fontSize: 6.5, bold: true, color: WHITE, align: 'center', valign: 'middle', margin: 0 });
             }
-            y += rh;
+            y += h + GAP;
           }
         }
       }
