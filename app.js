@@ -272,12 +272,12 @@ const rfCode = it => { const m = it.rf || (String(it.texto || '').match(/RF[-\s]
 const rfInfo = (it, src) => { const c = rfCode(it); return c ? ((src || cur)?.rfc?.[c] || rfCat[c] || null) : null; };
 function ccHTML(it) {
   const info = rfInfo(it); if (!info || !(info.cc || []).length) return '';
-  const st = cur.cc?.[it.id] || {}, n = info.cc.length, ok = info.cc.filter(c => st[c.id] === 'si').length, no = info.cc.filter(c => st[c.id] === 'no').length;
-  return `<details class="ccs" data-cc="${esc(it.id)}" ${openCC.has(it.id) ? 'open' : ''}><summary>Controles críticos <span class="mut">· ${ok}/${n} verificados${no ? ` · <b style="color:var(--bad)">${no} no</b>` : ''}</span></summary>
+  const st = cur.cc?.[it.id] || {}, n = info.cc.filter(c => st[c.id] !== 'na').length, nna = info.cc.length - n, ok = info.cc.filter(c => st[c.id] === 'si').length, no = info.cc.filter(c => st[c.id] === 'no').length;
+  return `<details class="ccs" data-cc="${esc(it.id)}" ${openCC.has(it.id) ? 'open' : ''}><summary>Controles críticos <span class="mut">· ${ok}/${n} verificados${nna ? ` · ${nna} no aplica` : ''}${no ? ` · <b style="color:var(--bad)">${no} no</b>` : ''}</span></summary>
     ${info.cc.map(c => `<div class="cc"><b>${esc(c.id)} · ${esc(c.n)}</b>
       ${c.t ? `<p><span class="mut">Pregunta al trabajador:</span> ${esc(c.t)}</p>` : ''}
       ${c.s ? `<p><span class="mut">Verificación del supervisor:</span> ${esc(c.s)}</p>` : ''}
-      <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))">${[['si', 'Sí', 'var(--ok)'], ['no', 'No', 'var(--bad)']].map(([v, l, col]) => `<button style="--c:${col}" class="${st[c.id] === v ? 'on' : ''}" data-act="cc" data-i="${esc(it.id)}" data-c="${esc(c.id)}" data-v="${v}" aria-pressed="${st[c.id] === v}">${l}</button>`).join('')}</div></div>`).join('')}
+      <div class="seg s3">${[['si', 'Sí', 'var(--ok)'], ['no', 'No', 'var(--bad)'], ['na', 'No aplica', 'var(--mut)']].map(([v, l, col]) => `<button style="--c:${col}" class="${st[c.id] === v ? 'on' : ''}" data-act="cc" data-i="${esc(it.id)}" data-c="${esc(c.id)}" data-v="${v}" aria-pressed="${st[c.id] === v}">${l}</button>`).join('')}</div></div>`).join('')}
     ${no ? '<div class="note"><b>Si alguna de las preguntas tiene como respuesta "NO", detenga la actividad.</b> Trabajador: aplique tarjeta verde y notifique al supervisor. Supervisor: gestione y asegure la implementación del control crítico en terreno. Se creó un hallazgo por cada control en "No".</div>' : ''}
     <p class="mut" style="font-size:12px;margin:8px 0 0">Fuente: SIGO-G-012 Controles Críticos que Salvan Vidas.</p></details>`;
 }
@@ -474,7 +474,7 @@ document.addEventListener('change', e => {
 /* ---------- PPT ---------- */
 let libP = null;
 function lib(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=9'); })(); }
+function loadLibs() { return libP ??= (async () => { if (!window.PptxGenJS) await lib('https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'); if (!window.buildPpt) await lib('ppt.js?v=10'); })(); }
 async function blobToData(b, max = 1400) {
   const bmp = await createImageBitmap(b);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');

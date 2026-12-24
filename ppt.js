@@ -259,7 +259,8 @@
           const cw = (colW - gap * (cols - 1)) / cols;
           const nrows = Math.ceil(items.length / cols);
           const avail = SH - 0.45 - top - (sec.intro ? 0.38 : 0);
-          const chh = Math.min(1.05, (avail - gap * (nrows - 1)) / nrows);
+          const hasCC = items.some(it => RFC[rfCodeOf(it)] && Object.values(CC[it.id] || {}).some(Boolean));
+          const chh = Math.min(hasCC ? 1.25 : 1.05, (avail - gap * (nrows - 1)) / nrows);
           items.forEach((it, i) => {
             const r = R[it.id] || {}, c = (ST[r.e] || ['', NA])[1];
             const cx = 0.38 + (i % cols) * (cw + gap), cy = top + Math.floor(i / cols) * (chh + gap);
@@ -267,11 +268,11 @@
             s.addShape('rect', { x: cx, y: cy, w: cw, h: chh, fill: { color: WHITE }, line: { color: WHITE, width: 0 }, shadow: SHADOW() });
             s.addShape('rect', { x: cx, y: cy, w: 0.07, h: chh, fill: { color: c }, line: { color: c, width: 0 } });
             s.addText(m ? m[1].toUpperCase() : '', { x: cx + 0.18, y: cy + 0.06, w: cw - 0.3, h: 0.26, fontFace: FT, fontSize: 13, color: HEAD, margin: 0, valign: 'middle' });
-            s.addText(m ? m[2] : it.texto, { x: cx + 0.18, y: cy + 0.32, w: cw - 0.3, h: Math.max(0.2, chh - 0.62), fontFace: FB, fontSize: 8.5, bold: true, color: INK, margin: 0, valign: 'top', fit: 'shrink' });
+            s.addText(m ? m[2] : it.texto, { x: cx + 0.18, y: cy + 0.32, w: cw - 0.3, h: Math.max(0.2, chh - (hasCC ? 0.84 : 0.62)), fontFace: FB, fontSize: 8.5, bold: true, color: INK, margin: 0, valign: 'top', fit: 'shrink' });
             pill(s, cx + 0.18, cy + chh - 0.3, Math.min(1.25, cw - 0.3), r.e);
             { const info = RFC[rfCodeOf(it)], st = CC[it.id] || {};
-              if (info && info.cc && Object.values(st).some(Boolean)) { const ok = info.cc.filter(c => st[c.id] === 'si').length, no = info.cc.filter(c => st[c.id] === 'no').length;
-                s.addText(`Controles críticos: ${ok}/${info.cc.length}` + (no ? ` · ${no} no` : ''), { x: cx + 0.18, y: cy + chh - 0.52, w: cw - 0.3, h: 0.18, fontFace: FB, fontSize: 7, bold: true, color: no ? BAD : OK, margin: 0 }); } }
+              if (info && info.cc && Object.values(st).some(Boolean)) { const ok = info.cc.filter(c => st[c.id] === 'si').length, no = info.cc.filter(c => st[c.id] === 'no').length, ap = info.cc.filter(c => st[c.id] !== 'na').length;
+                s.addText((ap ? `Controles críticos: ${ok}/${ap}` : 'Controles críticos: no aplican') + (no ? ` · ${no} no` : ''), { x: cx + 0.18, y: cy + chh - 0.52, w: cw - 0.3, h: 0.18, fontFace: FB, fontSize: 7, bold: true, color: no ? BAD : OK, margin: 0 }); } }
             if (r.obs) s.addText(cut(r.obs, 40), { x: cx + 1.5, y: cy + chh - 0.32, w: cw - 1.6, h: 0.26, fontFace: FB, fontSize: 7, italic: true, color: MUT, margin: 0, valign: 'middle', fit: 'shrink' });
           });
           if (sec.intro) s.addText(sec.intro, { x: 0.38, y: SH - 0.72, w: colW, h: 0.3, fontFace: FB, fontSize: 9, italic: true, color: INK, margin: 0, valign: 'middle' });
@@ -323,17 +324,28 @@
           rows.push({ head: it.texto });
           for (const c of info.cc) rows.push({ id: c.id, n: c.n, v: st[c.id] });
         }
-        for (let k = 0; k < rows.length; k += 14) {
-          const chunk = rows.slice(k, k + 14);
+        const groups = []; for (const r of rows) { if (r.head) groups.push([r]); else groups[groups.length - 1].push(r); }
+        const MAXR = 18, nPages = Math.max(1, Math.ceil(rows.length / MAXR)), target = Math.ceil(rows.length / nPages);
+        const pages = []; let pg = [];
+        const cap = () => (pages.length === 0 ? MAXR - 1 : MAXR);
+        for (const g of groups) {
+          if (pg.length && (pg.length + g.length > cap() || pg.length >= target)) { pages.push(pg); pg = []; }
+          let rest = g;
+          while (pg.length + rest.length > cap()) { const n = cap() - pg.length; pg = pg.concat(rest.slice(0, n)); pages.push(pg); rest = rest.slice(n); pg = [{ head: g[0].head + ' (cont.)' }]; }
+          pg = pg.concat(rest);
+        }
+        if (pg.length) pages.push(pg);
+        for (let k = 0; k < pages.length; k++) {
+          const chunk = pages[k];
           const s = chrome('Controles críticos verificados' + (k ? ' (cont.)' : ''), k ? '' : 'Verificación en terreno de los controles críticos de cada riesgo de fatalidad (SIGO-G-012 Controles Críticos que Salvan Vidas).');
           let y = k ? 1.05 : 1.38;
-          const rh = Math.min(0.27, (SH - 0.5 - y) / chunk.length);
+          const rh = Math.min(0.27, (SH - 0.5 - y) / Math.max(chunk.length, 1));
           for (const r of chunk) {
             if (r.head) {
               s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: NAVY }, line: { color: NAVY, width: 0 } });
               s.addText(r.head, { x: 0.5, y, w: SW - 1, h: rh - 0.03, fontFace: FB, fontSize: 8.5, bold: true, color: ON, margin: 0, valign: 'middle' });
             } else {
-              const c = r.v === 'si' ? OK : r.v === 'no' ? BAD : NA, t = r.v === 'si' ? 'VERIFICADO' : r.v === 'no' ? 'NO IMPLEMENTADO' : 'SIN VERIFICAR';
+              const c = r.v === 'si' ? OK : r.v === 'no' ? BAD : r.v === 'na' ? NA : 'C9CED2', t = r.v === 'si' ? 'VERIFICADO' : r.v === 'no' ? 'NO IMPLEMENTADO' : r.v === 'na' ? 'NO APLICA' : 'SIN VERIFICAR';
               s.addShape('rect', { x: 0.38, y, w: SW - 0.76, h: rh - 0.03, fill: { color: WHITE }, line: { color: WHITE, width: 0 } });
               s.addShape('rect', { x: 0.38, y, w: 0.06, h: rh - 0.03, fill: { color: c }, line: { color: c, width: 0 } });
               s.addText([{ text: r.id + '  ', options: { bold: true, color: HEAD } }, { text: r.n, options: { color: INK } }], { x: 0.55, y, w: SW - 2.9, h: rh - 0.03, fontFace: FB, fontSize: 8, margin: 0, valign: 'middle', fit: 'shrink' });
@@ -352,8 +364,8 @@
         s.addShape('rect', { x: 0, y: 4.45, w: SW, h: 0.78, fill: { color: DEEP }, line: { color: DEEP, width: 0 } });
         [[String(nH), nH === 1 ? 'Hallazgo detectado' : 'Hallazgos detectados', ON], [String(nC), nC === 1 ? 'Acción ejecutada' : 'Acciones ejecutadas', ON], [pctC + '%', 'Cierre de hallazgos · ' + (100 - pctC) + '% pendiente', BIG]].forEach((k, i) => {
           const x = 0.38 + i * 3.1;
-          s.addText(k[0], { x, y: 4.5, w: 0.95, h: 0.68, fontFace: FT, fontSize: 28, color: k[2], margin: 0, valign: 'middle' });
-          s.addText(k[1], { x: x + 1.0, y: 4.5, w: 2.0, h: 0.68, fontFace: FB, fontSize: 9.5, bold: true, color: LBLUE, margin: 0, valign: 'middle' });
+          s.addText(k[0], { x, y: 4.5, w: 1.3, h: 0.68, fontFace: FT, fontSize: k[0].length > 3 ? 24 : 28, color: k[2], margin: 0, valign: 'middle', fit: 'shrink' });
+          s.addText(k[1], { x: x + 1.35, y: 4.5, w: 1.7, h: 0.68, fontFace: FB, fontSize: 9.5, bold: true, color: LBLUE, margin: 0, valign: 'middle' });
         });
       };
       if (!nH) {
