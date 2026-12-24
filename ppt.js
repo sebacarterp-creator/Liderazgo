@@ -14,7 +14,12 @@
     p_salvia: { OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', nombre: 'Pastel salvia y arena', NAVY: 'D9DCC6', DEEP: 'ECEDE0', YEL: 'E8C9A0', BG: 'FAF9F5', INK: '343A2E', HEAD: '5B6B45', ON: '3C4730', BIG: '5B6B45', LBLUE: '7A8466', ACCTX: '5E3F15' },
     c_coral: { nombre: 'Pastel calipso y coral', OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', NAVY: 'B3E5E6', DEEP: 'D7F1F1', BG: 'F8FBFB', INK: '24393B', HEAD: '1F7A80', ON: '134F54', BIG: '1F7A80', LBLUE: '4F8E92', YEL: 'F6B5A8', ACCTX: '6E2A1E' },
     c_amarillo: { nombre: 'Pastel calipso y amarillo', OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', NAVY: 'B3E5E6', DEEP: 'D7F1F1', BG: 'F8FBFB', INK: '24393B', HEAD: '1F7A80', ON: '134F54', BIG: '1F7A80', LBLUE: '4F8E92', YEL: 'F6DD80', ACCTX: '4A3B00' },
-    c_lila: { nombre: 'Pastel calipso y lila', OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', NAVY: 'B3E5E6', DEEP: 'D7F1F1', BG: 'F8FBFB', INK: '24393B', HEAD: '1F7A80', ON: '134F54', BIG: '1F7A80', LBLUE: '4F8E92', YEL: 'D3C6EE', ACCTX: '3E2F6B' }
+    c_lila: { nombre: 'Pastel calipso y lila', OK: '4FA372', BAD: 'D9655B', OBS: 'E2A93B', NA: 'A9B2B8', NAVY: 'B3E5E6', DEEP: 'D7F1F1', BG: 'F8FBFB', INK: '24393B', HEAD: '1F7A80', ON: '134F54', BIG: '1F7A80', LBLUE: '4F8E92', YEL: 'D3C6EE', ACCTX: '3E2F6B' },
+    n_calipso: { nombre: 'Calipso intenso y coral', NAVY: '13808A', DEEP: '0D5B63', YEL: 'FF9E80', BG: 'F3F7F7', INK: '1E3436', LBLUE: 'BDE5E8', HEAD: '0F6A73', BIG: 'FFB59C', ACCTX: '4A1608' },
+    o_perla: { nombre: 'Gris perla y calipso', OK: '3E9E6A', BAD: 'D35A4F', OBS: 'E2A93B', NA: 'A7B0B5', NAVY: 'E4E9EB', DEEP: 'EEF2F3', YEL: '22A6A8', BG: 'FAFBFB', INK: '263136', HEAD: '177E82', ON: '23323A', BIG: '177E82', LBLUE: '5E7A80', ACCTX: 'FFFFFF' },
+    p_acero: { nombre: 'Azul acero y amarillo', NAVY: '2F5D7C', DEEP: '1E4460', YEL: 'F2C200', BG: 'F4F6F8', INK: '253645', LBLUE: 'C7DCEB', HEAD: '2F5D7C' },
+    r_arena: { nombre: 'Arena cálida', OK: '4F9A6A', BAD: 'C95A4A', OBS: 'D9A03A', NA: 'AEA79C', NAVY: 'E9DDC8', DEEP: 'F3ECDF', YEL: 'C2803F', BG: 'FBF9F5', INK: '3A322A', HEAD: '7A5530', ON: '4A3A28', BIG: '7A5530', LBLUE: '8C7760', ACCTX: 'FFFFFF' },
+    s_grafito: { nombre: 'Grafito y calipso', NAVY: '2E3539', DEEP: '1E2326', YEL: '2FC1C1', BG: 'F4F5F5', INK: '24292C', LBLUE: 'A9DDDD', HEAD: '1F8A8C', BIG: '3FD0CF' }
   };
   const hx = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
   const mix = (a, b, t) => { const A = hx(a), B = hx(b); return A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase(); };
